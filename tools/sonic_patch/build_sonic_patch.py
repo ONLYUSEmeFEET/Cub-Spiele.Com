@@ -165,10 +165,17 @@ def apply_edits(orig: bytes) -> bytearray:
     assert all(b in (0x00, 0xFF) for b in rom[0x41F7D : 0x41F7D + len(glide_code)])
     rom[0x41F7D : 0x41F7D + len(glide_code)] = glide_code
 
-    # Knuckles st 21 descriptor: attack flag RED=0xB0 (bit 5 set for jump-attack damage/bounce),
-    # custom S3&K Glide sprite (9F50), and custom release-to-fall table (9F40)
+    # Knuckles st 21 descriptor: Spin-Attack RED=0xBC (bits 7,5,4,3,2 matching st 09/0A Spin Attack),
+    # custom S3&K Glide sprite (9F50), and custom release-to-fall table (9F40).
+    # Also point st 07 jump-rise transition table (0x4E257) to 0x8275 (02 c0 21 50 08) so A/B glides from jump rise too,
+    # and widen the player attack X-hitbox (0x4D138/51/67/74) from +/-12px (0x0C) to +/-16px (0x10) like the full Spin Attack ball.
     assert rom[0x4ECEA:0x4ECF2] == bytes.fromhex("00908259826b82c1")
-    rom[0x4ECEA:0x4ECF2] = bytes.fromhex("00b09f50826b9f40")
+    rom[0x4ECEA:0x4ECF2] = bytes.fromhex("00bc9f50826b9f40")
+    assert rom[0x4E257:0x4E259] == bytes.fromhex("8260")
+    rom[0x4E257:0x4E259] = bytes.fromhex("8275")
+    for off in (0x4D138, 0x4D151, 0x4D167, 0x4D174):
+        assert rom[off] == 0x0C
+        rom[off] = 0x10
 
     # Bounce player upward (RE2=0, RE4=#E8h) when destroying a badnik midair (0x4D326 -> 0x41FEA)
     assert rom[0x4D326:0x4D329] == bytes.fromhex("4949af")
@@ -336,14 +343,14 @@ def apply_edits(orig: bytes) -> bytearray:
     assert rom[0x48313:0x48316] == bytes.fromhex("501403")
     rom[0x48314] = 0x3B  # 59 ticks (3x longer than 19)
     assert rom[0x48323:0x4833E] == bytes.fromhex("b0df500c00d605501d00de06b0ed8c0001f8000255fe033aa263da")
-    rom[0x4832F:0x48335] = bytes.fromhex("500803df01f8")
+    rom[0x48323:0x48335] = bytes.fromhex("500cdfde01f8501ddfde01f84afcf24afef4")
     rom[0x4833C:0x4833E] = bytes.fromhex("7b40")
     assert rom[0x4852F:0x48538] == bytes.fromhex("000255fe033aa263da")
     rom[0x48536:0x48538] = bytes.fromhex("7b40")
 
     # Build 30-step pointer table ($7B40..$7B7B) + 34-row x 7-column falling/bouncing (dX, dY) table ($7B7C..$7D57)
-    x0 = [-6, 6, -2, -10, 10, -4, 4]
-    vx = [-2.4, 2.4, -0.9, -3.4, 3.4, -1.6, 1.6]
+    x0 = [-14, 14, -5, -22, 22, -10, 10]
+    vx = [-2.4, 2.4, -1.0, -3.3, 3.3, -1.6, 1.6]
     vy0 = [-14.0, -14.0, -17.0, -12.0, -12.0, -10.0, -10.0]
     g = 5.2
     floor_y = 14.0
@@ -450,11 +457,11 @@ def apply_edits(orig: bytes) -> bytearray:
     rom[0x45375:0x4537A] = bytes.fromhex("2017c40050")
 
     # Bank 0x27 animation entries at 0x4FF50 ($9F50):
-    # - RE7=0 ($9F50): side-facing Glide (ptr=9370, xOff=0x17, yOff=0x0C, dur=0x00)
-    # - RE7=1..2 ($9F55..$9F5E): front-facing Glide Turn (ptr=9375, xOff=0x10, yOff=0x0C, dur=0x00)
+    # - RE7=0 ($9F50): side-facing Glide (ptr=9370, xOff=0x1D, yOff=0x0A, dur=0x00) centered on Spin Attack hitbox
+    # - RE7=1..2 ($9F55..$9F5E): front-facing Glide Turn (ptr=9375, xOff=0x10, yOff=0x0A, dur=0x00)
     assert all(b in (0x00, 0xFF) for b in rom[0x4FF50:0x4FF5F])
-    rom[0x4FF50:0x4FF55] = bytes.fromhex("9370170c00")
-    rom[0x4FF55:0x4FF5F] = bytes.fromhex("9375100c00") * 2
+    rom[0x4FF50:0x4FF55] = bytes.fromhex("93701d0a00")
+    rom[0x4FF55:0x4FF5F] = bytes.fromhex("9375100a00") * 2
 
     # 12. Phase 4: Extend post-hit invulnerability frames (0x28 -> 0x4B, ~3.0s)
     assert rom[0x52EC1:0x52EC3] == bytes.fromhex("c328")
