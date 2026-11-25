@@ -13,7 +13,6 @@ desktop.ini
 *.log
 .env*
 !.env.example
-tools/cv_patch/work/
 __pycache__/
 *.pyc
 *.tgc

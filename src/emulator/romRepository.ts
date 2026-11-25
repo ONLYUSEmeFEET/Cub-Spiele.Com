@@ -37,7 +37,6 @@ export interface OnlineRomEntry {
   fallbackUrl?: string;
   repoUrl: string;
   sizeBytes?: number;
-  autoPatchReborn?: boolean;
 }
 
 export interface PersistedRepositoryState {
@@ -124,76 +123,6 @@ function buildOnlineEntryFromFile(
   };
 }
 
-export function ensureCastlevaniaRebornEntry(entries: OnlineRomEntry[]): OnlineRomEntry[] {
-  const hasReborn = entries.some((e) => e.gameId === 'castlevaniareborn');
-  if (hasReborn) return entries;
-
-  const proto = entries.find((e) => e.gameId === 'castlevania');
-  const rebornKnown = KNOWN_GAMECOM_GAMES.castlevaniareborn;
-  if (!proto || !rebornKnown) return entries;
-
-  return [
-    ...entries,
-    {
-      gameId: rebornKnown.id,
-      title: rebornKnown.title,
-      publisher: rebornKnown.publisher,
-      year: rebornKnown.year,
-      genre: rebornKnown.genre,
-      description: rebornKnown.description,
-      partNumber: rebornKnown.partNumber,
-      labelImage: rebornKnown.labelImage,
-      diskmanUrl: rebornKnown.diskmanUrl,
-      manualUrl: rebornKnown.manualUrl,
-      diskmanHighlights: rebornKnown.diskmanHighlights,
-      linkPlaySupport: rebornKnown.linkPlaySupport,
-      coverColor: rebornKnown.coverColor,
-      coverAccent: rebornKnown.coverAccent,
-      fileName: 'Castlevania - Symphony of the Night Reborn (v0.2).tgc',
-      downloadUrl: proto.downloadUrl,
-      fallbackUrl: proto.fallbackUrl,
-      repoUrl: proto.repoUrl,
-      sizeBytes: proto.sizeBytes,
-      autoPatchReborn: true
-    }
-  ];
-}
-
-export function ensureSonicRebornEntry(entries: OnlineRomEntry[]): OnlineRomEntry[] {
-  const hasReborn = entries.some((e) => e.gameId === 'sonicjamreborn');
-  if (hasReborn) return entries;
-
-  const base = entries.find((e) => e.gameId === 'sonicjam');
-  const rebornKnown = KNOWN_GAMECOM_GAMES.sonicjamreborn;
-  if (!base || !rebornKnown) return entries;
-
-  return [
-    ...entries,
-    {
-      gameId: rebornKnown.id,
-      title: rebornKnown.title,
-      publisher: rebornKnown.publisher,
-      year: rebornKnown.year,
-      genre: rebornKnown.genre,
-      description: rebornKnown.description,
-      partNumber: rebornKnown.partNumber,
-      labelImage: rebornKnown.labelImage,
-      diskmanUrl: rebornKnown.diskmanUrl,
-      manualUrl: rebornKnown.manualUrl,
-      diskmanHighlights: rebornKnown.diskmanHighlights,
-      linkPlaySupport: rebornKnown.linkPlaySupport,
-      coverColor: rebornKnown.coverColor,
-      coverAccent: rebornKnown.coverAccent,
-      fileName: 'Sonic Jam Reborn (v0.2).tgc',
-      downloadUrl: base.downloadUrl,
-      fallbackUrl: base.fallbackUrl,
-      repoUrl: base.repoUrl,
-      sizeBytes: base.sizeBytes,
-      autoPatchReborn: true
-    }
-  ];
-}
-
 export function deduplicateOnlineRomEntries(entries: OnlineRomEntry[]): OnlineRomEntry[] {
   const byGameId = new Map<string, OnlineRomEntry>();
   for (const entry of entries) {
@@ -208,9 +137,7 @@ export function deduplicateOnlineRomEntries(entries: OnlineRomEntry[]): OnlineRo
       }
     }
   }
-  return ensureSonicRebornEntry(ensureCastlevaniaRebornEntry(Array.from(byGameId.values()))).sort((a, b) =>
-    a.title.localeCompare(b.title)
-  );
+  return Array.from(byGameId.values()).sort((a, b) => a.title.localeCompare(b.title));
 }
 
 function parseArchiveOrgUrl(rawUrl: string): { ident: string; subpath: string } | null {
@@ -415,11 +342,7 @@ export function loadPersistedRepositoryState(): PersistedRepositoryState {
           diskmanHighlights: known.diskmanHighlights,
           linkPlaySupport: known.linkPlaySupport,
           coverColor: known.coverColor,
-          coverAccent: known.coverAccent,
-          autoPatchReborn:
-            e.gameId === 'castlevaniareborn' || e.gameId === 'sonicjamreborn'
-              ? true
-              : e.autoPatchReborn
+          coverAccent: known.coverAccent
         };
       });
     return {

@@ -1042,16 +1042,7 @@ def create_offline_desktop_index_html(version: str = '0.0.8', platform: str = 'w
         'bios/internal.bin',
         'bios/external.bin',
         'roms/compete_test.bin',
-        'patches/Castlevania - Symphony of the Night Reborn.ips',
-        'patches/Sonic Jam Reborn.ips',
     ]
-    patches_dir = os.path.join(PUBLIC_DIR, 'patches')
-    if os.path.isdir(patches_dir):
-        for fname in sorted(os.listdir(patches_dir)):
-            if fname.lower().endswith(('.ips', '.bps')):
-                rel_p = f'patches/{fname}'
-                if rel_p not in embed_rel_paths:
-                    embed_rel_paths.append(rel_p)
     for rel_path in embed_rel_paths:
         full_p = os.path.join(PUBLIC_DIR, rel_path)
         if os.path.exists(full_p):
