@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<language_definitions>
+  <language processor="SM8521"
+            endian="big"
+            size="16"
+            variant="default"
+            version="1.0"
+            slafile="sm8521.sla"
+            processorspec="sm8521.pspec"
+            id="SM8521:BE:16:default">
+    <description>Sharp SM8521 / SM8500 8/16-bit Microcontroller (Tiger Game.Com)</description>
+    <compiler name="default" spec="sm8521.cspec" id="default"/>
+  </language>
+</language_definitions>

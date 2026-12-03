@@ -18,6 +18,9 @@ import zlib
 import struct
 import hashlib
 import base64
+import shutil
+import subprocess
+import tempfile
 import zipfile
 from datetime import datetime, timezone
 
@@ -1438,6 +1441,156 @@ def build_android_apk(apk_path: str, icon_192_png: bytes, version: str):
     )
 
 
+def find_mingw_toolchain() -> tuple[str, str]:
+    """Locates MinGW-W64 x86_64 gcc.exe and windres.exe for genuine Win32 PE32+ compilation."""
+    candidates = [
+        r'C:\mingw64\bin',
+        r'C:\msys64\ucrt64\bin',
+        r'C:\msys64\mingw64\bin',
+    ]
+    gcc_env = shutil.which('gcc')
+    windres_env = shutil.which('windres')
+    if gcc_env and windres_env:
+        return gcc_env, windres_env
+    for cdir in candidates:
+        g = os.path.join(cdir, 'gcc.exe')
+        w = os.path.join(cdir, 'windres.exe')
+        if os.path.exists(g) and os.path.exists(w):
+            return g, w
+    raise RuntimeError('MinGW-W64 gcc.exe and windres.exe are required to build CubSpieleCom.exe')
+
+
+def build_windows_embedded_payload_blob(version: str) -> bytes:
+    """
+    Packs the self-contained runtime files into a raw-DEFLATE RCDATA blob ('CUBP')
+    for native extraction by win_launcher.c (zero PowerShell, zero appended ZIP overlay).
+    """
+    offline_html = create_offline_desktop_index_html(version.lstrip('v'), 'win32', 'x64')
+    host_vbs = create_windows_desktop_host_vbs()
+    entries: list[tuple[str, bytes]] = [
+        ('CubSpieleCom-Host.vbs', host_vbs.encode('utf-8')),
+    ]
+    for fname in ('LICENSE', 'credits.txt', 'recomplauncher.json'):
+        fpath = os.path.join(ROOT_DIR, fname)
+        if os.path.exists(fpath):
+            with open(fpath, 'rb') as rf:
+                entries.append((fname, rf.read()))
+    compete_rom_path = os.path.join(ROOT_DIR, 'compete_test.bin')
+    if os.path.exists(compete_rom_path):
+        with open(compete_rom_path, 'rb') as rf:
+            rom_bytes = rf.read()
+        entries.append(('compete_test.bin', rom_bytes))
+        entries.append(('app/roms/compete_test.bin', rom_bytes))
+    entries.append(('app/index.html', offline_html.encode('utf-8')))
+    for full_p, rel_p in iter_dist_app_files():
+        with open(full_p, 'rb') as rf:
+            entries.append((f'app/{rel_p}', rf.read()))
+
+    raw = bytearray()
+    raw.extend(struct.pack('<I', len(entries)))
+    for rel_path, data in entries:
+        p_bytes = rel_path.encode('utf-8')
+        raw.extend(struct.pack('<H', len(p_bytes)))
+        raw.extend(p_bytes)
+        raw.extend(struct.pack('<I', len(data)))
+        raw.extend(data)
+
+    comp = zlib.compressobj(level=9, wbits=-15)
+    deflated = comp.compress(bytes(raw)) + comp.flush()
+    return b'CUBP' + struct.pack('<I', len(raw)) + deflated
+
+
+def build_native_win64_executable(version: str, ico_path: str, payload_blob: bytes) -> bytes:
+    """
+    Compiles scripts/win_launcher.c with MinGW-W64 gcc + windres into a genuine
+    Windows x64 GUI executable with VERSIONINFO, multi-res icon, UAC asInvoker
+    manifest, and standard RCDATA payload (avoiding AV SFX/PowerShell heuristics).
+    """
+    gcc_exe, windres_exe = find_mingw_toolchain()
+    c_src = os.path.join(os.path.dirname(__file__), 'win_launcher.c')
+    ver_clean = version.lstrip('v')
+    parts = [int(p) for p in ver_clean.split('.')]
+    v1, v2, v3 = (parts + [0, 0, 0])[:3]
+    ver_comma = f'{v1},{v2},{v3},0'
+    ver_dot = f'{v1}.{v2}.{v3}.0'
+
+    with tempfile.TemporaryDirectory() as tmp:
+        payload_path = os.path.join(tmp, 'payload.bin')
+        manifest_path = os.path.join(tmp, 'app.manifest')
+        rc_path = os.path.join(tmp, 'launcher.rc')
+        res_obj = os.path.join(tmp, 'launcher_res.o')
+        out_exe = os.path.join(tmp, 'CubSpieleCom.exe')
+
+        with open(payload_path, 'wb') as pf:
+            pf.write(payload_blob)
+
+        with open(manifest_path, 'w', encoding='utf-8') as mf:
+            mf.write(
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">\n'
+                f'  <assemblyIdentity version="{ver_dot}" processorArchitecture="amd64" name="CubSpieleCom" type="win32"/>\n'
+                '  <description>Cub Spiele.Com - Tiger Game.Com Handheld Emulator</description>\n'
+                '  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">\n'
+                '    <security>\n'
+                '      <requestedPrivileges>\n'
+                '        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>\n'
+                '      </requestedPrivileges>\n'
+                '    </security>\n'
+                '  </trustInfo>\n'
+                '</assembly>\n'
+            )
+
+        ico_esc = ico_path.replace('\\', '/')
+        pay_esc = payload_path.replace('\\', '/')
+        man_esc = manifest_path.replace('\\', '/')
+        with open(rc_path, 'w', encoding='utf-8') as rf:
+            rf.write(
+                '#include <winver.h>\n'
+                f'1 ICON "{ico_esc}"\n'
+                f'1 24 "{man_esc}"\n'
+                f'101 RCDATA "{pay_esc}"\n'
+                'VS_VERSION_INFO VERSIONINFO\n'
+                f'FILEVERSION {ver_comma}\n'
+                f'PRODUCTVERSION {ver_comma}\n'
+                'FILEFLAGSMASK 0x3fL\n'
+                'FILEFLAGS 0x0L\n'
+                'FILEOS VOS_NT_WINDOWS32\n'
+                'FILETYPE VFT_APP\n'
+                'FILESUBTYPE 0x0L\n'
+                'BEGIN\n'
+                '  BLOCK "StringFileInfo"\n'
+                '  BEGIN\n'
+                '    BLOCK "040904b0"\n'
+                '    BEGIN\n'
+                '      VALUE "CompanyName", "Cub Spiele.Com"\n'
+                '      VALUE "FileDescription", "Cub Spiele.Com - Tiger Game.Com Handheld Emulator"\n'
+                f'      VALUE "FileVersion", "{ver_dot}"\n'
+                '      VALUE "InternalName", "CubSpieleCom"\n'
+                '      VALUE "LegalCopyright", "MIT License"\n'
+                '      VALUE "OriginalFilename", "CubSpieleCom.exe"\n'
+                '      VALUE "ProductName", "Cub Spiele.Com"\n'
+                f'      VALUE "ProductVersion", "{ver_dot}"\n'
+                '    END\n'
+                '  END\n'
+                '  BLOCK "VarFileInfo"\n'
+                '  BEGIN\n'
+                '    VALUE "Translation", 0x409, 1200\n'
+                '  END\n'
+                'END\n'
+            )
+
+        env = os.environ.copy()
+        env['PATH'] = os.path.dirname(gcc_exe) + os.pathsep + env.get('PATH', '')
+        subprocess.run([windres_exe, rc_path, '-O', 'coff', '-o', res_obj], check=True, env=env)
+        subprocess.run(
+            [gcc_exe, '-mwindows', '-municode', '-O2', '-std=c99', '-Wall', c_src, res_obj, '-o', out_exe, '-lshell32'],
+            check=True,
+            env=env,
+        )
+        with open(out_exe, 'rb') as ef:
+            return ef.read()
+
+
 def main():
     current_ver = read_package_version()
     current_tag = f'v{current_ver}'
@@ -1642,9 +1795,9 @@ def main():
             with open(os.path.join(dist_assets, iname), 'wb') as df:
                 df.write(ibytes)
 
-    # 2. Build Self-Contained Windows x64 PE32+ Executable (~800 KB, embeds full runtime + BIOS)
-    embedded_payload_zip = build_windows_embedded_payload_zip(current_tag)
-    exe_bytes = build_pe64_gui_executable(dib_bytes, embedded_payload_zip)
+    # 2. Build Native Windows x64 GUI Executable via MinGW-W64 (embeds runtime + VERSIONINFO + manifest + icon)
+    payload_blob = build_windows_embedded_payload_blob(current_tag)
+    exe_bytes = build_native_win64_executable(current_tag, os.path.join(ASSETS_DIR, 'icon.ico'), payload_blob)
     exe_path = os.path.join(RELEASES_DIR, 'CubSpieleCom.exe')
     with open(exe_path, 'wb') as f:
         f.write(exe_bytes)

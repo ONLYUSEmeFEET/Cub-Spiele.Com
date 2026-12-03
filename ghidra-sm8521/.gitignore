@@ -1,0 +1,11 @@
+build/
+dist/
+lib/*.jar
+data/languages/*.sla
+.gradle/
+.settings/
+*.gpr
+*.rep/
+.DS_Store
+Thumbs.db
+desktop.ini

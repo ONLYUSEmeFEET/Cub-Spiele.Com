@@ -1,0 +1,4 @@
+# Sharp SM8521 / SM8500 SLEIGH Specification (Tiger Game.Com)
+# Generated and verified against Cub Spiele.Com's cycle-accurate SM8521 core.
+
+@include "sm8521.sinc"

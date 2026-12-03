@@ -1,0 +1,1057 @@
+# ==============================================================================
+# Sharp SM8521 / SM8500 Processor Specification (Big-Endian, 16-bit Address)
+# Target Hardware: Tiger Game.Com (1997)
+# ==============================================================================
+
+define endian = big;
+define alignment = 1;
+
+define space ram      type=ram_space      size=2 default;
+define space register type=register_space size=2;
+
+# Architectural CPU registers
+define register offset=0x00 size=2 [ PC SP ];
+define register offset=0x10 size=1 [ PS0 PS1 SYS ];
+
+# Unpacked PS1 status flags for clean decompiler branch analysis
+# PS1 layout: [7:C, 6:Z, 5:S, 4:V, 3:D, 2:H, 1:B, 0:I]
+define register offset=0x20 size=1 [ C Z S V D H B I ];
+
+# User-defined P-code ops for hardware control instructions
+define pcodeop halt;
+define pcodeop stop;
+define pcodeop daa_op;
+
+# ==============================================================================
+# Instruction Tokens
+# ==============================================================================
+
+define token opbyte (8)
+  op      = (0, 7)
+  op_hi4  = (4, 7)
+  op_lo4  = (0, 3)
+  op_hi5  = (3, 7)
+  op_bit3 = (0, 2)
+  op_r3   = (0, 2)
+  op_cc   = (0, 3)
+;
+
+define token modbyte (8)
+  mod_all  = (0, 7)
+  mod_mode = (6, 7)
+  mod_r1   = (3, 5)
+  mod_r2   = (0, 2)
+  mod_sub  = (0, 2)
+  mod_bit  = (0, 2)
+;
+
+define token data8 (8)
+  imm8   = (0, 7)
+  simm8  = (0, 7) signed
+  reg8   = (0, 7)
+  disp8  = (0, 7)
+;
+
+define token data16 (16)
+  imm16  = (0, 15)
+  addr16 = (0, 15)
+  disp16 = (0, 15)
+;
+
+# ==============================================================================
+# Helper Macros
+# ==============================================================================
+
+macro push8(val) {
+  SP = SP - 1;
+  *[ram]:1 SP = val;
+}
+
+macro pop8(dst) {
+  dst = *[ram]:1 SP;
+  SP = SP + 1;
+}
+
+macro push16(val) {
+  SP = SP - 2;
+  *[ram]:2 SP = val;
+}
+
+macro pop16(dst) {
+  dst = *[ram]:2 SP;
+  SP = SP + 2;
+}
+
+macro pack_ps1(dst) {
+  dst = (C << 7) | (Z << 6) | (S << 5) | (V << 4) | (D << 3) | (H << 2) | (B << 1) | I;
+}
+
+macro unpack_ps1(src) {
+  C = (src >> 7) & 1;
+  Z = (src >> 6) & 1;
+  S = (src >> 5) & 1;
+  V = (src >> 4) & 1;
+  D = (src >> 3) & 1;
+  H = (src >> 2) & 1;
+  B = (src >> 1) & 1;
+  I = src & 1;
+}
+
+macro set_zs8(res) {
+  Z = (res == 0);
+  S = (res s< 0);
+}
+
+macro set_zs16(res) {
+  Z = (res == 0);
+  S = (res s< 0);
+}
+
+macro alu_cmp8(d1, d2) {
+  local res:1 = d1 - d2;
+  C = (d1 < d2);
+  V = sborrow(d1, d2);
+  set_zs8(res);
+}
+
+macro alu_add8(dst, d1, d2) {
+  local res:1 = d1 + d2;
+  C = carry(d1, d2);
+  V = scarry(d1, d2);
+  D = 0;
+  H = (((d1 ^ d2 ^ res) & 0x10) != 0);
+  set_zs8(res);
+  dst = res;
+}
+
+macro alu_sub8(dst, d1, d2) {
+  local res:1 = d1 - d2;
+  C = (d1 < d2);
+  V = sborrow(d1, d2);
+  D = 1;
+  H = (((d1 ^ d2 ^ res) & 0x10) != 0);
+  set_zs8(res);
+  dst = res;
+}
+
+macro alu_adc8(dst, d1, d2) {
+  local c:1 = C;
+  local tmp:1 = d1 + d2;
+  local res:1 = tmp + c;
+  C = carry(d1, d2) || carry(tmp, c);
+  V = (scarry(d1, d2) ^^ scarry(tmp, c));
+  D = 0;
+  H = (((d1 ^ d2 ^ res) & 0x10) != 0);
+  set_zs8(res);
+  dst = res;
+}
+
+macro alu_sbc8(dst, d1, d2) {
+  local c:1 = C;
+  local tmp:1 = d1 - d2;
+  local res:1 = tmp - c;
+  C = (d1 < d2) || (tmp < c);
+  V = (sborrow(d1, d2) ^^ sborrow(tmp, c));
+  D = 1;
+  H = (((d1 ^ d2 ^ res) & 0x10) != 0);
+  set_zs8(res);
+  dst = res;
+}
+
+macro alu_and8(dst, d1, d2) {
+  local res:1 = d1 & d2;
+  V = 0;
+  set_zs8(res);
+  dst = res;
+}
+
+macro alu_or8(dst, d1, d2) {
+  local res:1 = d1 | d2;
+  V = 0;
+  set_zs8(res);
+  dst = res;
+}
+
+macro alu_xor8(dst, d1, d2) {
+  local res:1 = d1 ^ d2;
+  V = 0;
+  set_zs8(res);
+  dst = res;
+}
+
+macro alu_cmp16(d1, d2) {
+  local res:2 = d1 - d2;
+  C = (d1 < d2);
+  V = sborrow(d1, d2);
+  set_zs16(res);
+}
+
+macro alu_add16(dst, d1, d2) {
+  local res:2 = d1 + d2;
+  C = carry(d1, d2);
+  V = scarry(d1, d2);
+  D = 0;
+  H = (((d1 ^ d2 ^ res) & 0x0010) != 0);
+  set_zs16(res);
+  dst = res;
+}
+
+macro alu_sub16(dst, d1, d2) {
+  local res:2 = d1 - d2;
+  C = (d1 < d2);
+  V = sborrow(d1, d2);
+  D = 1;
+  H = (((d1 ^ d2 ^ res) & 0x0010) != 0);
+  set_zs16(res);
+  dst = res;
+}
+
+macro alu_adc16(dst, d1, d2) {
+  local c:2 = zext(C);
+  local tmp:2 = d1 + d2;
+  local res:2 = tmp + c;
+  C = carry(d1, d2) || carry(tmp, c);
+  V = (scarry(d1, d2) ^^ scarry(tmp, c));
+  D = 0;
+  H = (((d1 ^ d2 ^ res) & 0x0010) != 0);
+  set_zs16(res);
+  dst = res;
+}
+
+macro alu_sbc16(dst, d1, d2) {
+  local c:2 = zext(C);
+  local tmp:2 = d1 - d2;
+  local res:2 = tmp - c;
+  C = (d1 < d2) || (tmp < c);
+  V = (sborrow(d1, d2) ^^ sborrow(tmp, c));
+  D = 1;
+  H = (((d1 ^ d2 ^ res) & 0x0010) != 0);
+  set_zs16(res);
+  dst = res;
+}
+
+macro alu_and16(dst, d1, d2) {
+  local res:2 = d1 & d2;
+  V = 0;
+  set_zs16(res);
+  dst = res;
+}
+
+macro alu_or16(dst, d1, d2) {
+  local res:2 = d1 | d2;
+  V = 0;
+  set_zs16(res);
+  dst = res;
+}
+
+macro alu_xor16(dst, d1, d2) {
+  local res:2 = d1 ^ d2;
+  V = 0;
+  set_zs16(res);
+  dst = res;
+}
+
+macro unary_neg8(loc) {
+  local d1:1 = loc;
+  local res:1 = -d1;
+  C = (res == 0);
+  V = (res == 0x80);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_com8(loc) {
+  local res:1 = ~loc;
+  V = 0;
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_rr8(loc) {
+  local d1:1 = loc;
+  local c_out:1 = d1 & 1;
+  local res:1 = (d1 >> 1) | (c_out << 7);
+  C = c_out;
+  V = (((d1 ^ res) & 0x80) != 0) && ((res & 0x80) == 0);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_rl8(loc) {
+  local d1:1 = loc;
+  local c_out:1 = (d1 >> 7) & 1;
+  local res:1 = (d1 << 1) | c_out;
+  C = c_out;
+  V = (((d1 ^ res) & 0x80) != 0);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_rrc8(loc) {
+  local d1:1 = loc;
+  local c_in:1 = C;
+  local res:1 = (d1 >> 1) | (c_in << 7);
+  C = d1 & 1;
+  V = (((d1 ^ res) & 0x80) != 0) && ((res & 0x80) == 0);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_rlc8(loc) {
+  local d1:1 = loc;
+  local c_in:1 = C;
+  local res:1 = (d1 << 1) | c_in;
+  C = (d1 >> 7) & 1;
+  V = (((d1 ^ res) & 0x80) != 0);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_srl8(loc) {
+  local d1:1 = loc;
+  local res:1 = d1 >> 1;
+  C = d1 & 1;
+  Z = (res == 0);
+  S = 0;
+  V = 0;
+  loc = res;
+}
+
+macro unary_inc8(loc) {
+  local d1:1 = loc;
+  local res:1 = d1 + 1;
+  V = (d1 == 0x7F);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_dec8(loc) {
+  local d1:1 = loc;
+  local res:1 = d1 - 1;
+  V = (d1 == 0x80);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_sra8(loc) {
+  local d1:1 = loc;
+  local res:1 = d1 s>> 1;
+  C = d1 & 1;
+  V = 0;
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_sll8(loc) {
+  local d1:1 = loc;
+  local res:1 = d1 << 1;
+  C = (d1 >> 7) & 1;
+  V = 0;
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_da8(loc) {
+  local res:1 = daa_op(loc, C, H, D);
+  set_zs8(res);
+  loc = res;
+}
+
+macro unary_swap8(loc) {
+  local d1:1 = loc;
+  loc = (d1 << 4) | (d1 >> 4);
+}
+
+# ==============================================================================
+# Register & Operand Subconstructors
+# ==============================================================================
+
+# 8-bit direct zero-page / SFR address ($0000-$00FF)
+Reg8: reg8 is reg8 {
+  local a:2 = reg8;
+  export *[ram]:1 a;
+}
+
+# 16-bit direct zero-page word register pair ($0000-$00FF)
+Reg16: reg8 is reg8 {
+  local a:2 = reg8;
+  export *[ram]:2 a;
+}
+
+# 3-bit general-purpose byte register (R0..R7 -> ram:0000..0007)
+R3_op: "R0" is op_r3=0 { local a:2 = 0x0000; export *[ram]:1 a; }
+R3_op: "R1" is op_r3=1 { local a:2 = 0x0001; export *[ram]:1 a; }
+R3_op: "R2" is op_r3=2 { local a:2 = 0x0002; export *[ram]:1 a; }
+R3_op: "R3" is op_r3=3 { local a:2 = 0x0003; export *[ram]:1 a; }
+R3_op: "R4" is op_r3=4 { local a:2 = 0x0004; export *[ram]:1 a; }
+R3_op: "R5" is op_r3=5 { local a:2 = 0x0005; export *[ram]:1 a; }
+R3_op: "R6" is op_r3=6 { local a:2 = 0x0006; export *[ram]:1 a; }
+R3_op: "R7" is op_r3=7 { local a:2 = 0x0007; export *[ram]:1 a; }
+
+R3_r1: "R0" is mod_r1=0 { local a:2 = 0x0000; export *[ram]:1 a; }
+R3_r1: "R1" is mod_r1=1 { local a:2 = 0x0001; export *[ram]:1 a; }
+R3_r1: "R2" is mod_r1=2 { local a:2 = 0x0002; export *[ram]:1 a; }
+R3_r1: "R3" is mod_r1=3 { local a:2 = 0x0003; export *[ram]:1 a; }
+R3_r1: "R4" is mod_r1=4 { local a:2 = 0x0004; export *[ram]:1 a; }
+R3_r1: "R5" is mod_r1=5 { local a:2 = 0x0005; export *[ram]:1 a; }
+R3_r1: "R6" is mod_r1=6 { local a:2 = 0x0006; export *[ram]:1 a; }
+R3_r1: "R7" is mod_r1=7 { local a:2 = 0x0007; export *[ram]:1 a; }
+
+R3_r2: "R0" is mod_r2=0 { local a:2 = 0x0000; export *[ram]:1 a; }
+R3_r2: "R1" is mod_r2=1 { local a:2 = 0x0001; export *[ram]:1 a; }
+R3_r2: "R2" is mod_r2=2 { local a:2 = 0x0002; export *[ram]:1 a; }
+R3_r2: "R3" is mod_r2=3 { local a:2 = 0x0003; export *[ram]:1 a; }
+R3_r2: "R4" is mod_r2=4 { local a:2 = 0x0004; export *[ram]:1 a; }
+R3_r2: "R5" is mod_r2=5 { local a:2 = 0x0005; export *[ram]:1 a; }
+R3_r2: "R6" is mod_r2=6 { local a:2 = 0x0006; export *[ram]:1 a; }
+R3_r2: "R7" is mod_r2=7 { local a:2 = 0x0007; export *[ram]:1 a; }
+
+# 3-bit word register pair using SM8500 b2w table: [0, 8, 2, 10, 4, 12, 6, 14]
+RR3_op: "RR0"  is op_r3=0 { local a:2 = 0x0000; export *[ram]:2 a; }
+RR3_op: "RR8"  is op_r3=1 { local a:2 = 0x0008; export *[ram]:2 a; }
+RR3_op: "RR2"  is op_r3=2 { local a:2 = 0x0002; export *[ram]:2 a; }
+RR3_op: "RR10" is op_r3=3 { local a:2 = 0x000A; export *[ram]:2 a; }
+RR3_op: "RR4"  is op_r3=4 { local a:2 = 0x0004; export *[ram]:2 a; }
+RR3_op: "RR12" is op_r3=5 { local a:2 = 0x000C; export *[ram]:2 a; }
+RR3_op: "RR6"  is op_r3=6 { local a:2 = 0x0006; export *[ram]:2 a; }
+RR3_op: "RR14" is op_r3=7 { local a:2 = 0x000E; export *[ram]:2 a; }
+
+RR3_r1: "RR0"  is mod_r1=0 { local a:2 = 0x0000; export *[ram]:2 a; }
+RR3_r1: "RR8"  is mod_r1=1 { local a:2 = 0x0008; export *[ram]:2 a; }
+RR3_r1: "RR2"  is mod_r1=2 { local a:2 = 0x0002; export *[ram]:2 a; }
+RR3_r1: "RR10" is mod_r1=3 { local a:2 = 0x000A; export *[ram]:2 a; }
+RR3_r1: "RR4"  is mod_r1=4 { local a:2 = 0x0004; export *[ram]:2 a; }
+RR3_r1: "RR12" is mod_r1=5 { local a:2 = 0x000C; export *[ram]:2 a; }
+RR3_r1: "RR6"  is mod_r1=6 { local a:2 = 0x0006; export *[ram]:2 a; }
+RR3_r1: "RR14" is mod_r1=7 { local a:2 = 0x000E; export *[ram]:2 a; }
+
+RR3_r2: "RR0"  is mod_r2=0 { local a:2 = 0x0000; export *[ram]:2 a; }
+RR3_r2: "RR8"  is mod_r2=1 { local a:2 = 0x0008; export *[ram]:2 a; }
+RR3_r2: "RR2"  is mod_r2=2 { local a:2 = 0x0002; export *[ram]:2 a; }
+RR3_r2: "RR10" is mod_r2=3 { local a:2 = 0x000A; export *[ram]:2 a; }
+RR3_r2: "RR4"  is mod_r2=4 { local a:2 = 0x0004; export *[ram]:2 a; }
+RR3_r2: "RR12" is mod_r2=5 { local a:2 = 0x000C; export *[ram]:2 a; }
+RR3_r2: "RR6"  is mod_r2=6 { local a:2 = 0x0006; export *[ram]:2 a; }
+RR3_r2: "RR14" is mod_r2=7 { local a:2 = 0x000E; export *[ram]:2 a; }
+
+# Hardware SFR short form ($0010-$0017) for opcodes 0xC8-0xCF
+SFR_op: "IE0" is op_r3=0 { local a:2 = 0x0010; export *[ram]:1 a; }
+SFR_op: "IE1" is op_r3=1 { local a:2 = 0x0011; export *[ram]:1 a; }
+SFR_op: "IR0" is op_r3=2 { local a:2 = 0x0012; export *[ram]:1 a; }
+SFR_op: "IR1" is op_r3=3 { local a:2 = 0x0013; export *[ram]:1 a; }
+SFR_op: "P0"  is op_r3=4 { local a:2 = 0x0014; export *[ram]:1 a; }
+SFR_op: "P1"  is op_r3=5 { local a:2 = 0x0015; export *[ram]:1 a; }
+SFR_op: "P2"  is op_r3=6 { local a:2 = 0x0016; export *[ram]:1 a; }
+SFR_op: "P3"  is op_r3=7 { local a:2 = 0x0017; export *[ram]:1 a; }
+
+# Relative & Absolute Jump Targets
+Rel8: rel is simm8 [ rel = inst_next + simm8; ] {
+  export *[ram]:2 rel;
+}
+
+Abs16: addr16 is addr16 {
+  export *[ram]:2 addr16;
+}
+
+# ==============================================================================
+# Effective Address Subconstructors
+# ==============================================================================
+
+# 8-bit indirect / indexed addressing (opcodes 0x20-0x29)
+EA8: "@"R3_r2      is mod_mode=0 & R3_r2 {
+  local a:2 = zext(R3_r2);
+  export *[ram]:1 a;
+}
+EA8: "("R3_r2")+"  is mod_mode=1 & R3_r2 {
+  local a:2 = zext(R3_r2);
+  R3_r2 = R3_r2 + 1;
+  export *[ram]:1 a;
+}
+EA8: "@"disp8      is mod_mode=2 & mod_r2=0; disp8 {
+  local a:2 = disp8;
+  export *[ram]:1 a;
+}
+EA8: disp8"("R3_r2")" is mod_mode=2 & mod_r2!=0 & R3_r2; disp8 {
+  local a:2 = disp8 + zext(R3_r2);
+  export *[ram]:1 a;
+}
+EA8: "-("R3_r2")"  is mod_mode=3 & R3_r2 {
+  local a:2 = zext(R3_r2);
+  R3_r2 = R3_r2 - 1;
+  export *[ram]:1 a;
+}
+
+# 16-bit indirect / indexed byte addressing (opcodes 0x30-0x39)
+EA16B: "@"RR3_r2       is mod_mode=0 & RR3_r2 {
+  local a:2 = RR3_r2;
+  export *[ram]:1 a;
+}
+EA16B: "("RR3_r2")+"   is mod_mode=1 & RR3_r2 {
+  local a:2 = RR3_r2;
+  RR3_r2 = RR3_r2 + 1;
+  export *[ram]:1 a;
+}
+EA16B: "@"disp16       is mod_mode=2 & mod_r2=0; disp16 {
+  export *[ram]:1 disp16;
+}
+EA16B: disp16"("RR3_r2")" is mod_mode=2 & mod_r2!=0 & RR3_r2; disp16 {
+  local a:2 = disp16 + RR3_r2;
+  export *[ram]:1 a;
+}
+EA16B: "-("RR3_r2")"   is mod_mode=3 & RR3_r2 {
+  RR3_r2 = RR3_r2 - 1;
+  local a:2 = RR3_r2;
+  export *[ram]:1 a;
+}
+
+# 16-bit indirect / indexed word addressing (opcodes 0x3A-0x3B, +/-2 step)
+EA16W: "@"RR3_r2       is mod_mode=0 & RR3_r2 {
+  local a:2 = RR3_r2;
+  export *[ram]:2 a;
+}
+EA16W: "("RR3_r2")+"   is mod_mode=1 & RR3_r2 {
+  local a:2 = RR3_r2;
+  RR3_r2 = RR3_r2 + 2;
+  export *[ram]:2 a;
+}
+EA16W: "@"disp16       is mod_mode=2 & mod_r2=0; disp16 {
+  export *[ram]:2 disp16;
+}
+EA16W: disp16"("RR3_r2")" is mod_mode=2 & mod_r2!=0 & RR3_r2; disp16 {
+  local a:2 = disp16 + RR3_r2;
+  export *[ram]:2 a;
+}
+EA16W: "-("RR3_r2")"   is mod_mode=3 & RR3_r2 {
+  RR3_r2 = RR3_r2 - 2;
+  local a:2 = RR3_r2;
+  export *[ram]:2 a;
+}
+
+# Bit-op effective address ($FFdd or d8(r), opcodes 0x1C, 0x1D, 0x2A, 0x2B)
+BitEA: addr_ff       is mod_r1=0; disp8 [ addr_ff = 0xFF00 + disp8; ] {
+  export *[ram]:1 addr_ff;
+}
+BitEA: disp8"("R3_r1")" is mod_r1!=0 & R3_r1; disp8 {
+  local a:2 = disp8 + zext(R3_r1);
+  export *[ram]:1 a;
+}
+
+# Indirect JMP / CALL target (opcodes 0x3E, 0x3F)
+IndTarget: "@"RR3_r2         is mod_mode=0 & RR3_r2 {
+  local t:2 = RR3_r2;
+  export t;
+}
+IndTarget: "@"disp16         is mod_mode=1 & mod_r1=0; disp16 {
+  local a:2 = disp16;
+  local t:2 = *[ram]:2 a;
+  export t;
+}
+IndTarget: disp16"("R3_r1")" is mod_mode=1 & mod_r1!=0 & R3_r1; disp16 {
+  local a:2 = disp16 + zext(R3_r1);
+  local t:2 = *[ram]:2 a;
+  export t;
+}
+
+# Condition Codes (op_cc for 0x90-0x9F and 0xD0-0xDF)
+CC: "F"   is op_cc=0x0 { local c:1 = 0; export c; }
+CC: "LT"  is op_cc=0x1 { local c:1 = (S != V); export c; }
+CC: "LE"  is op_cc=0x2 { local c:1 = (Z || (S != V)); export c; }
+CC: "ULE" is op_cc=0x3 { local c:1 = (Z || C); export c; }
+CC: "OV"  is op_cc=0x4 { local c:1 = V; export c; }
+CC: "MI"  is op_cc=0x5 { local c:1 = S; export c; }
+CC: "EQ"  is op_cc=0x6 { local c:1 = Z; export c; }
+CC: "C"   is op_cc=0x7 { local c:1 = C; export c; }
+CC: "T"   is op_cc=0x8 { local c:1 = 1; export c; }
+CC: "GE"  is op_cc=0x9 { local c:1 = (S == V); export c; }
+CC: "GT"  is op_cc=0xA { local c:1 = (!Z && (S == V)); export c; }
+CC: "UGT" is op_cc=0xB { local c:1 = (!Z && !C); export c; }
+CC: "NOV" is op_cc=0xC { local c:1 = !V; export c; }
+CC: "PL"  is op_cc=0xD { local c:1 = !S; export c; }
+CC: "NE"  is op_cc=0xE { local c:1 = !Z; export c; }
+CC: "NC"  is op_cc=0xF { local c:1 = !C; export c; }
+
+# ==============================================================================
+# 0x00 - 0x0F: Unary Register / Zero-Page Operations
+# ==============================================================================
+
+:CLR Reg8   is op=0x00; Reg8 { Reg8 = 0; }
+:NEG Reg8   is op=0x01; Reg8 { unary_neg8(Reg8); }
+:COM Reg8   is op=0x02; Reg8 { unary_com8(Reg8); }
+:RR Reg8    is op=0x03; Reg8 { unary_rr8(Reg8); }
+:RL Reg8    is op=0x04; Reg8 { unary_rl8(Reg8); }
+:RRC Reg8   is op=0x05; Reg8 { unary_rrc8(Reg8); }
+:RLC Reg8   is op=0x06; Reg8 { unary_rlc8(Reg8); }
+:SRL Reg8   is op=0x07; Reg8 { unary_srl8(Reg8); }
+:INC Reg8   is op=0x08; Reg8 { unary_inc8(Reg8); }
+:DEC Reg8   is op=0x09; Reg8 { unary_dec8(Reg8); }
+:SRA Reg8   is op=0x0A; Reg8 { unary_sra8(Reg8); }
+:SLL Reg8   is op=0x0B; Reg8 { unary_sll8(Reg8); }
+:DA Reg8    is op=0x0C; Reg8 { unary_da8(Reg8); }
+:SWAP Reg8  is op=0x0D; Reg8 { unary_swap8(Reg8); }
+:PUSH Reg8  is op=0x0E; Reg8 { push8(Reg8); }
+:POP Reg8   is op=0x0F; Reg8 { pop8(Reg8); }
+
+# ==============================================================================
+# 0x10 - 0x1F: Register-to-Register ALU, Word Inc/Dec, Indirect Unary, Bit Ops
+# ==============================================================================
+
+:CMP R3_r1, R3_r2 is op=0x10; mod_mode=0 & R3_r1 & R3_r2 { alu_cmp8(R3_r1, R3_r2); }
+:ADD R3_r1, R3_r2 is op=0x11; mod_mode=0 & R3_r1 & R3_r2 { alu_add8(R3_r1, R3_r1, R3_r2); }
+:SUB R3_r1, R3_r2 is op=0x12; mod_mode=0 & R3_r1 & R3_r2 { alu_sub8(R3_r1, R3_r1, R3_r2); }
+:ADC R3_r1, R3_r2 is op=0x13; mod_mode=0 & R3_r1 & R3_r2 { alu_adc8(R3_r1, R3_r1, R3_r2); }
+:SBC R3_r1, R3_r2 is op=0x14; mod_mode=0 & R3_r1 & R3_r2 { alu_sbc8(R3_r1, R3_r1, R3_r2); }
+:AND R3_r1, R3_r2 is op=0x15; mod_mode=0 & R3_r1 & R3_r2 { alu_and8(R3_r1, R3_r1, R3_r2); }
+:OR R3_r1, R3_r2  is op=0x16; mod_mode=0 & R3_r1 & R3_r2 { alu_or8(R3_r1, R3_r1, R3_r2); }
+:XOR R3_r1, R3_r2 is op=0x17; mod_mode=0 & R3_r1 & R3_r2 { alu_xor8(R3_r1, R3_r1, R3_r2); }
+
+:INCW Reg16 is op=0x18; Reg16 {
+  local d1:2 = Reg16;
+  local res:2 = d1 + 1;
+  V = (d1 == 0x7FFF);
+  set_zs16(res);
+  Reg16 = res;
+}
+
+:DECW Reg16 is op=0x19; Reg16 {
+  local d1:2 = Reg16;
+  local res:2 = d1 - 1;
+  V = (d1 == 0x8000);
+  set_zs16(res);
+  Reg16 = res;
+}
+
+# 0x1A: Indirect Unary Group 1 (@R3_r1)
+:CLR "@"R3_r1  is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=0 { local a:2 = zext(R3_r1); *[ram]:1 a = 0; }
+:NEG "@"R3_r1  is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=1 { local a:2 = zext(R3_r1); unary_neg8(*[ram]:1 a); }
+:COM "@"R3_r1  is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=2 { local a:2 = zext(R3_r1); unary_com8(*[ram]:1 a); }
+:RR "@"R3_r1   is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=3 { local a:2 = zext(R3_r1); unary_rr8(*[ram]:1 a); }
+:RL "@"R3_r1   is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=4 { local a:2 = zext(R3_r1); unary_rl8(*[ram]:1 a); }
+:RRC "@"R3_r1  is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=5 { local a:2 = zext(R3_r1); unary_rrc8(*[ram]:1 a); }
+:RLC "@"R3_r1  is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=6 { local a:2 = zext(R3_r1); unary_rlc8(*[ram]:1 a); }
+:SRL "@"R3_r1  is op=0x1A; mod_mode=0 & R3_r1 & mod_sub=7 { local a:2 = zext(R3_r1); unary_srl8(*[ram]:1 a); }
+
+# 0x1B: Indirect Unary Group 2 (@R3_r1)
+:INC "@"R3_r1  is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=0 { local a:2 = zext(R3_r1); unary_inc8(*[ram]:1 a); }
+:DEC "@"R3_r1  is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=1 { local a:2 = zext(R3_r1); unary_dec8(*[ram]:1 a); }
+:SRA "@"R3_r1  is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=2 { local a:2 = zext(R3_r1); unary_sra8(*[ram]:1 a); }
+:SLL "@"R3_r1  is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=3 { local a:2 = zext(R3_r1); unary_sll8(*[ram]:1 a); }
+:DA "@"R3_r1   is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=4 { local a:2 = zext(R3_r1); unary_da8(*[ram]:1 a); }
+:SWAP "@"R3_r1 is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=5 { local a:2 = zext(R3_r1); unary_swap8(*[ram]:1 a); }
+:PUSH "@"R3_r1 is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=6 { local a:2 = zext(R3_r1); push8(*[ram]:1 a); }
+:POP "@"R3_r1  is op=0x1B; mod_mode=0 & R3_r1 & mod_sub=7 { local a:2 = zext(R3_r1); pop8(*[ram]:1 a); }
+
+# 0x1C / 0x1D: Bit Clear / Set on $FFdd or d8(r)
+:BCLR BitEA, "#"mod_bit is op=0x1C; mod_bit ... & BitEA {
+  local mask:1 = ~(1 << mod_bit);
+  BitEA = BitEA & mask;
+}
+:BSET BitEA, "#"mod_bit is op=0x1D; mod_bit ... & BitEA {
+  local mask:1 = 1 << mod_bit;
+  BitEA = BitEA | mask;
+}
+
+# 0x1E / 0x1F: Push / Pop 16-bit Register Pair
+:PUSHW Reg16 is op=0x1E; Reg16 { push16(Reg16); }
+:POPW Reg16  is op=0x1F; Reg16 { pop16(Reg16); }
+
+# ==============================================================================
+# 0x20 - 0x2F: 8-bit Indirect ALU/MOV, Bit Branch, EXTS, PS0, BTST
+# ==============================================================================
+
+:CMP R3_r1, EA8 is op=0x20; R3_r1 ... & EA8 { alu_cmp8(R3_r1, EA8); }
+:ADD R3_r1, EA8 is op=0x21; R3_r1 ... & EA8 { alu_add8(R3_r1, R3_r1, EA8); }
+:SUB R3_r1, EA8 is op=0x22; R3_r1 ... & EA8 { alu_sub8(R3_r1, R3_r1, EA8); }
+:ADC R3_r1, EA8 is op=0x23; R3_r1 ... & EA8 { alu_adc8(R3_r1, R3_r1, EA8); }
+:SBC R3_r1, EA8 is op=0x24; R3_r1 ... & EA8 { alu_sbc8(R3_r1, R3_r1, EA8); }
+:AND R3_r1, EA8 is op=0x25; R3_r1 ... & EA8 { alu_and8(R3_r1, R3_r1, EA8); }
+:OR R3_r1, EA8  is op=0x26; R3_r1 ... & EA8 { alu_or8(R3_r1, R3_r1, EA8); }
+:XOR R3_r1, EA8 is op=0x27; R3_r1 ... & EA8 { alu_xor8(R3_r1, R3_r1, EA8); }
+:MOV R3_r1, EA8 is op=0x28; R3_r1 ... & EA8 { R3_r1 = EA8; }
+:MOV EA8, R3_r1 is op=0x29; R3_r1 ... & EA8 { EA8 = R3_r1; }
+
+:BBC BitEA, "#"mod_bit, Rel8 is op=0x2A; mod_bit ... & BitEA; Rel8 {
+  local mask:1 = 1 << mod_bit;
+  if ((BitEA & mask) == 0) goto Rel8;
+}
+:BBS BitEA, "#"mod_bit, Rel8 is op=0x2B; mod_bit ... & BitEA; Rel8 {
+  local mask:1 = 1 << mod_bit;
+  if ((BitEA & mask) != 0) goto Rel8;
+}
+
+:EXTS Reg16 is op=0x2C; Reg16 {
+  local lo:1 = Reg16:1;
+  Reg16 = sext(lo);
+}
+
+:UNK2D is op=0x2D { }
+
+:MOV "PS0", "#"imm8 is op=0x2E; imm8 {
+  PS0 = imm8;
+  local a1:2 = 0x001B;
+  local a2:2 = 0x001E;
+  *[ram]:1 a1 = imm8;
+  *[ram]:1 a2 = imm8;
+}
+
+:BTST Reg8, "#"imm8 is op=0x2F; Reg8; imm8 {
+  V = 0;
+  Z = ((Reg8 & imm8) == 0);
+}
+
+# ==============================================================================
+# 0x30 - 0x3F: 16-bit Indirect ALU/MOV/MOVW, Indirect JMP/CALL
+# ==============================================================================
+
+:CMP R3_r1, EA16B  is op=0x30; R3_r1 ... & EA16B { alu_cmp8(R3_r1, EA16B); }
+:ADD R3_r1, EA16B  is op=0x31; R3_r1 ... & EA16B { alu_add8(R3_r1, R3_r1, EA16B); }
+:SUB R3_r1, EA16B  is op=0x32; R3_r1 ... & EA16B { alu_sub8(R3_r1, R3_r1, EA16B); }
+:ADC R3_r1, EA16B  is op=0x33; R3_r1 ... & EA16B { alu_adc8(R3_r1, R3_r1, EA16B); }
+:SBC R3_r1, EA16B  is op=0x34; R3_r1 ... & EA16B { alu_sbc8(R3_r1, R3_r1, EA16B); }
+:AND R3_r1, EA16B  is op=0x35; R3_r1 ... & EA16B { alu_and8(R3_r1, R3_r1, EA16B); }
+:OR R3_r1, EA16B   is op=0x36; R3_r1 ... & EA16B { alu_or8(R3_r1, R3_r1, EA16B); }
+:XOR R3_r1, EA16B  is op=0x37; R3_r1 ... & EA16B { alu_xor8(R3_r1, R3_r1, EA16B); }
+:MOV R3_r1, EA16B  is op=0x38; R3_r1 ... & EA16B { R3_r1 = EA16B; }
+:MOV EA16B, R3_r1  is op=0x39; R3_r1 ... & EA16B { EA16B = R3_r1; }
+
+:MOVW RR3_r1, EA16W is op=0x3A; RR3_r1 ... & EA16W { RR3_r1 = EA16W; }
+:MOVW EA16W, RR3_r1 is op=0x3B; RR3_r1 ... & EA16W { EA16W = RR3_r1; }
+:MOVW RR3_r1, RR3_r2 is op=0x3C; mod_mode=0 & RR3_r1 & RR3_r2 { RR3_r1 = RR3_r2; }
+
+:UNK3D is op=0x3D { }
+
+:JMP IndTarget is op=0x3E; IndTarget {
+  goto [IndTarget];
+}
+
+:CALL IndTarget is op=0x3F; IndTarget {
+  local ret_addr:2 = inst_next;
+  push16(ret_addr);
+  call [IndTarget];
+}
+
+# ==============================================================================
+# 0x40 - 0x4F: Direct 8-bit ALU/MOV (Dst, Src), CALL ad16, MOVW, MULT, Bit Logic
+# Note: Byte order in ROM is [op, src, dst] -> disassembled as OP dst, src
+# ==============================================================================
+
+dst: reg8 is reg8 { local a:2 = reg8; export *[ram]:1 a; }
+src: reg8 is reg8 { local a:2 = reg8; export *[ram]:1 a; }
+dst16: reg8 is reg8 { local a:2 = reg8; export *[ram]:2 a; }
+src16: reg8 is reg8 { local a:2 = reg8; export *[ram]:2 a; }
+
+:CMP dst, src  is op=0x40; src; dst { alu_cmp8(dst, src); }
+:ADD dst, src  is op=0x41; src; dst { alu_add8(dst, dst, src); }
+:SUB dst, src  is op=0x42; src; dst { alu_sub8(dst, dst, src); }
+:ADC dst, src  is op=0x43; src; dst { alu_adc8(dst, dst, src); }
+:SBC dst, src  is op=0x44; src; dst { alu_sbc8(dst, dst, src); }
+:AND dst, src  is op=0x45; src; dst { alu_and8(dst, dst, src); }
+:OR dst, src   is op=0x46; src; dst { alu_or8(dst, dst, src); }
+:XOR dst, src  is op=0x47; src; dst { alu_xor8(dst, dst, src); }
+:MOV dst, src  is op=0x48; src; dst { dst = src; }
+
+:CALL Abs16 is op=0x49; Abs16 {
+  local ret_addr:2 = inst_next;
+  push16(ret_addr);
+  call Abs16;
+}
+
+:MOVW dst16, src16 is op=0x4A; src16; dst16 { dst16 = src16; }
+:MOVW Reg16, "#"imm16 is op=0x4B; Reg16; imm16 { Reg16 = imm16; }
+
+:MULT dst16, src is op=0x4C; src; dst16 {
+  local lo:2 = zext(dst16:1);
+  local s:2 = zext(src);
+  local res:2 = lo * s;
+  dst16 = res;
+  V = 0;
+  Z = (res == 0);
+}
+
+:MULT Reg16, "#"imm8 is op=0x4D; imm8; Reg16 {
+  local lo:2 = zext(Reg16:1);
+  local s:2 = imm8;
+  local res:2 = lo * s;
+  Reg16 = res;
+  V = 0;
+  Z = (res == 0);
+}
+
+# 0x4E: Bit Move (BF <-> Reg8.#bit)
+:BMOV "BF", Reg8, "#"mod_bit is op=0x4E; mod_mode=0 & mod_bit; Reg8 {
+  local bitval:1 = (Reg8 >> mod_bit) & 1;
+  B = bitval;
+  Z = (bitval == 0);
+  V = 0;
+}
+:BMOV Reg8, "#"mod_bit, "BF" is op=0x4E; mod_mode=1 & mod_bit; Reg8 {
+  local mask:1 = 1 << mod_bit;
+  local cleared:1 = Reg8 & ~mask;
+  Reg8 = cleared | (B << mod_bit);
+}
+
+# 0x4F: Bit Logic (BCMP / BAND / BOR / BXOR)
+:BCMP "BF", Reg8, "#"mod_bit is op=0x4F; mod_mode=0 & mod_bit; Reg8 {
+  local bitval:1 = (Reg8 >> mod_bit) & 1;
+  V = 0;
+  Z = (bitval == B);
+}
+:BAND "BF", Reg8, "#"mod_bit is op=0x4F; mod_mode=1 & mod_bit; Reg8 {
+  local res:1 = ((Reg8 >> mod_bit) & 1) & B;
+  V = 0;
+  B = res;
+  Z = (res == 0);
+}
+:BOR "BF", Reg8, "#"mod_bit is op=0x4F; mod_mode=2 & mod_bit; Reg8 {
+  local res:1 = ((Reg8 >> mod_bit) & 1) | B;
+  V = 0;
+  B = res;
+  Z = (res == 0);
+}
+:BXOR "BF", Reg8, "#"mod_bit is op=0x4F; mod_mode=3 & mod_bit; Reg8 {
+  local res:1 = ((Reg8 >> mod_bit) & 1) ^ B;
+  V = 0;
+  B = res;
+  Z = (res == 0);
+}
+
+# ==============================================================================
+# 0x50 - 0x5F: Immediate 8-bit ALU/MOV, Indirect Immediate CMP/MOV, DIV, MOVM
+# ==============================================================================
+
+:CMP Reg8, "#"imm8 is op=0x50; imm8; Reg8 { alu_cmp8(Reg8, imm8); }
+:ADD Reg8, "#"imm8 is op=0x51; imm8; Reg8 { alu_add8(Reg8, Reg8, imm8); }
+:SUB Reg8, "#"imm8 is op=0x52; imm8; Reg8 { alu_sub8(Reg8, Reg8, imm8); }
+:ADC Reg8, "#"imm8 is op=0x53; imm8; Reg8 { alu_adc8(Reg8, Reg8, imm8); }
+:SBC Reg8, "#"imm8 is op=0x54; imm8; Reg8 { alu_sbc8(Reg8, Reg8, imm8); }
+:AND Reg8, "#"imm8 is op=0x55; imm8; Reg8 { alu_and8(Reg8, Reg8, imm8); }
+:OR Reg8, "#"imm8  is op=0x56; imm8; Reg8 { alu_or8(Reg8, Reg8, imm8); }
+:XOR Reg8, "#"imm8 is op=0x57; imm8; Reg8 { alu_xor8(Reg8, Reg8, imm8); }
+:MOV Reg8, "#"imm8 is op=0x58; imm8; Reg8 { Reg8 = imm8; }
+
+:UNK59 is op=0x59 { }
+
+# 0x5A: Indirect Immediate CMP
+:CMP "@"R3_r2, "#"imm8        is op=0x5A; mod_mode=0 & R3_r2; imm8 {
+  local a:2 = zext(R3_r2);
+  alu_cmp8(*[ram]:1 a, imm8);
+}
+:CMP "("R3_r2")+", "#"imm8    is op=0x5A; mod_mode=1 & R3_r2; imm8 {
+  local a:2 = zext(R3_r2);
+  alu_cmp8(*[ram]:1 a, imm8);
+  R3_r2 = R3_r2 + 1;
+}
+:CMP disp8"("R3_r2")", "#"imm8 is op=0x5A; mod_mode=2 & R3_r2; disp8; imm8 {
+  local a:2 = disp8 + zext(R3_r2);
+  alu_cmp8(*[ram]:1 a, imm8);
+}
+:CMP "-("R3_r2")", "#"imm8    is op=0x5A; mod_mode=3 & R3_r2; imm8 {
+  R3_r2 = R3_r2 - 1;
+  local a:2 = zext(R3_r2);
+  alu_cmp8(*[ram]:1 a, imm8);
+}
+
+# 0x5B: Indirect Immediate MOV
+:MOV "@"R3_r2, "#"imm8        is op=0x5B; mod_mode=0 & R3_r2; imm8 {
+  local a:2 = zext(R3_r2);
+  *[ram]:1 a = imm8;
+}
+:MOV "("R3_r2")+", "#"imm8    is op=0x5B; mod_mode=1 & R3_r2; imm8 {
+  local a:2 = zext(R3_r2);
+  *[ram]:1 a = imm8;
+  R3_r2 = R3_r2 + 1;
+}
+:MOV disp8"("R3_r2")", "#"imm8 is op=0x5B; mod_mode=2 & R3_r2; disp8; imm8 {
+  local a:2 = disp8 + zext(R3_r2);
+  *[ram]:1 a = imm8;
+}
+:MOV "-("R3_r2")", "#"imm8    is op=0x5B; mod_mode=3 & R3_r2; imm8 {
+  R3_r2 = R3_r2 - 1;
+  local a:2 = zext(R3_r2);
+  *[ram]:1 a = imm8;
+}
+
+# 0x5C / 0x5D: 16-by-8 Unsigned Division
+:DIV dst16, src16 is op=0x5C; src16; dst16 {
+  local divisor:2 = zext(src16:1);
+  if (divisor == 0) goto <div_zero>;
+  local dividend:2 = dst16;
+  local quot:2 = dividend / divisor;
+  local rem:2 = dividend % divisor;
+  dst16 = quot;
+  src16 = (rem << 8) | divisor;
+  V = 0;
+  Z = (quot == 0);
+  goto <div_done>;
+  <div_zero>
+  V = 1;
+  Z = 0;
+  <div_done>
+}
+
+:DIV Reg16, "#"imm8 is op=0x5D; imm8; Reg16 {
+  local divisor:2 = imm8;
+  if (divisor == 0) goto <divi_zero>;
+  local quot:2 = Reg16 / divisor;
+  Reg16 = quot;
+  V = 0;
+  Z = (quot == 0);
+  goto <divi_done>;
+  <divi_zero>
+  V = 1;
+  Z = 0;
+  <divi_done>
+}
+
+# 0x5E / 0x5F: Masked Move (R1 = (R1 & mask) | src)
+:MOVM dst, "#"imm8, src is op=0x5E; dst; imm8; src {
+  dst = (dst & imm8) | src;
+}
+:MOVM dst, "#"imm8, "#"disp8 is op=0x5F; dst; imm8; disp8 {
+  dst = (dst & imm8) | disp8;
+}
+
+# ==============================================================================
+# 0x60 - 0x6F: 16-bit Direct ALU (Reg-Reg & Reg-Imm16)
+# ==============================================================================
+
+:CMPW dst16, src16 is op=0x60; src16; dst16 { alu_cmp16(dst16, src16); }
+:ADDW dst16, src16 is op=0x61; src16; dst16 { alu_add16(dst16, dst16, src16); }
+:SUBW dst16, src16 is op=0x62; src16; dst16 { alu_sub16(dst16, dst16, src16); }
+:ADCW dst16, src16 is op=0x63; src16; dst16 { alu_adc16(dst16, dst16, src16); }
+:SBCW dst16, src16 is op=0x64; src16; dst16 { alu_sbc16(dst16, dst16, src16); }
+:ANDW dst16, src16 is op=0x65; src16; dst16 { alu_and16(dst16, dst16, src16); }
+:ORW dst16, src16  is op=0x66; src16; dst16 { alu_or16(dst16, dst16, src16); }
+:XORW dst16, src16 is op=0x67; src16; dst16 { alu_xor16(dst16, dst16, src16); }
+
+:CMPW Reg16, "#"imm16 is op=0x68; Reg16; imm16 { alu_cmp16(Reg16, imm16); }
+:ADDW Reg16, "#"imm16 is op=0x69; Reg16; imm16 { alu_add16(Reg16, Reg16, imm16); }
+:SUBW Reg16, "#"imm16 is op=0x6A; Reg16; imm16 { alu_sub16(Reg16, Reg16, imm16); }
+:ADCW Reg16, "#"imm16 is op=0x6B; Reg16; imm16 { alu_adc16(Reg16, Reg16, imm16); }
+:SBCW Reg16, "#"imm16 is op=0x6C; Reg16; imm16 { alu_sbc16(Reg16, Reg16, imm16); }
+:ANDW Reg16, "#"imm16 is op=0x6D; Reg16; imm16 { alu_and16(Reg16, Reg16, imm16); }
+:ORW Reg16, "#"imm16  is op=0x6E; Reg16; imm16 { alu_or16(Reg16, Reg16, imm16); }
+:XORW Reg16, "#"imm16 is op=0x6F; Reg16; imm16 { alu_xor16(Reg16, Reg16, imm16); }
+
+# ==============================================================================
+# 0x70 - 0x7F: DBNZ & Short MOVW RRx, #imm16
+# ==============================================================================
+
+:DBNZ R3_op, Rel8 is op_hi5=0x0E & R3_op; Rel8 {
+  R3_op = R3_op - 1;
+  if (R3_op != 0) goto Rel8;
+}
+
+:MOVW RR3_op, "#"imm16 is op_hi5=0x0F & RR3_op; imm16 {
+  RR3_op = imm16;
+}
+
+# ==============================================================================
+# 0x80 - 0x8F: Bit-Test & Branch (BBC / BBS)
+# ==============================================================================
+
+:BBC Reg8, "#"op_bit3, Rel8 is op_hi5=0x10 & op_bit3; Reg8; Rel8 {
+  local mask:1 = 1 << op_bit3;
+  if ((Reg8 & mask) == 0) goto Rel8;
+}
+
+:BBS Reg8, "#"op_bit3, Rel8 is op_hi5=0x11 & op_bit3; Reg8; Rel8 {
+  local mask:1 = 1 << op_bit3;
+  if ((Reg8 & mask) != 0) goto Rel8;
+}
+
+# ==============================================================================
+# 0x90 - 0x9F: Absolute Conditional & Unconditional Jumps
+# ==============================================================================
+
+:JMP Abs16 is op=0x98; Abs16 {
+  goto Abs16;
+}
+
+:JMP CC, Abs16 is op_hi4=0x9 & op_cc!=0x8 & CC; Abs16 {
+  if (CC) goto Abs16;
+}
+
+# ==============================================================================
+# 0xA0 - 0xCF: Direct Bit Clear/Set & Short Register/SFR Moves
+# ==============================================================================
+
+:BCLR Reg8, "#"op_bit3 is op_hi5=0x14 & op_bit3; Reg8 {
+  local mask:1 = ~(1 << op_bit3);
+  Reg8 = Reg8 & mask;
+}
+
+:BSET Reg8, "#"op_bit3 is op_hi5=0x15 & op_bit3; Reg8 {
+  local mask:1 = 1 << op_bit3;
+  Reg8 = Reg8 | mask;
+}
+
+:MOV R3_op, Reg8 is op_hi5=0x16 & R3_op; Reg8 {
+  R3_op = Reg8;
+}
+
+:MOV Reg8, R3_op is op_hi5=0x17 & R3_op; Reg8 {
+  Reg8 = R3_op;
+}
+
+:MOV R3_op, "#"imm8 is op_hi5=0x18 & R3_op; imm8 {
+  R3_op = imm8;
+}
+
+:MOV SFR_op, "#"imm8 is op_hi5=0x19 & SFR_op; imm8 {
+  SFR_op = imm8;
+}
+
+# ==============================================================================
+# 0xD0 - 0xDF: Relative Conditional & Unconditional Branches
+# ==============================================================================
+
+:BR Rel8 is op=0xD8; Rel8 {
+  goto Rel8;
+}
+
+:BR CC, Rel8 is op_hi4=0xD & op_cc!=0x8 & CC; Rel8 {
+  if (CC) goto Rel8;
+}
+
+# ==============================================================================
+# 0xE0 - 0xEF: Short Internal BIOS Call (CALS $1000..$1FFF)
+# ==============================================================================
+
+CalsTarget: target is op_hi4=0xE & op_lo4; imm8 [ target = 0x1000 + (op_lo4 << 8) + imm8; ] {
+  export *[ram]:2 target;
+}
+
+:CALS CalsTarget is CalsTarget {
+  local ret_addr:2 = inst_next;
+  push16(ret_addr);
+  call CalsTarget;
+}
+
+# ==============================================================================
+# 0xF0 - 0xFF: System Control, Returns, Flag Ops, NOP
+# ==============================================================================
+
+:STOP is op=0xF0 { stop(); }
+:HALT is op=0xF1 { halt(); }
+
+:RET is op=0xF8 {
+  local ret_addr:2;
+  pop16(ret_addr);
+  return [ret_addr];
+}
+
+:IRET is op=0xF9 {
+  local flags:1;
+  pop8(flags);
+  unpack_ps1(flags);
+  local ret_addr:2;
+  pop16(ret_addr);
+  return [ret_addr];
+}
+
+:CLRC is op=0xFA { C = 0; }
+:COMC is op=0xFB { C = !C; }
+:SETC is op=0xFC { C = 1; }
+:EI   is op=0xFD { I = 1; }
+:DI   is op=0xFE { I = 0; }
+:NOP  is op=0xFF { }

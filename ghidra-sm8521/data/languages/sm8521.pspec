@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<processor_spec>
+  <programcounter register="PC"/>
+
+  <default_symbols>
+    <!-- Banked General-Purpose Register File ($0000-$000F) -->
+    <symbol name="R0"  address="ram:0000"/>
+    <symbol name="R1"  address="ram:0001"/>
+    <symbol name="R2"  address="ram:0002"/>
+    <symbol name="R3"  address="ram:0003"/>
+    <symbol name="R4"  address="ram:0004"/>
+    <symbol name="R5"  address="ram:0005"/>
+    <symbol name="R6"  address="ram:0006"/>
+    <symbol name="R7"  address="ram:0007"/>
+    <symbol name="R8"  address="ram:0008"/>
+    <symbol name="R9"  address="ram:0009"/>
+    <symbol name="R10" address="ram:000A"/>
+    <symbol name="R11" address="ram:000B"/>
+    <symbol name="R12" address="ram:000C"/>
+    <symbol name="R13" address="ram:000D"/>
+    <symbol name="R14" address="ram:000E"/>
+    <symbol name="R15" address="ram:000F"/>
+
+    <!-- SM8521 System & Interrupt Control ($0010-$001F) -->
+    <symbol name="IE0"        address="ram:0010"/>
+    <symbol name="IE1"        address="ram:0011"/>
+    <symbol name="IR0"        address="ram:0012"/>
+    <symbol name="IR1"        address="ram:0013"/>
+    <symbol name="P0"         address="ram:0014"/>
+    <symbol name="P1"         address="ram:0015"/>
+    <symbol name="P2"         address="ram:0016"/>
+    <symbol name="P3"         address="ram:0017"/>
+    <symbol name="SYS"        address="ram:0019"/>
+    <symbol name="CKC"        address="ram:001A"/>
+    <symbol name="PS0"        address="ram:001B"/>
+    <symbol name="SPH"        address="ram:001C"/>
+    <symbol name="SPL"        address="ram:001D"/>
+    <symbol name="PS0_MIRROR" address="ram:001E"/>
+    <symbol name="PS1"        address="ram:001F"/>
+
+    <!-- MMU Bank Select Registers ($0024-$0028) -->
+    <symbol name="MMU0" address="ram:0024"/>
+    <symbol name="MMU1" address="ram:0025"/>
+    <symbol name="MMU2" address="ram:0026"/>
+    <symbol name="MMU3" address="ram:0027"/>
+    <symbol name="MMU4" address="ram:0028"/>
+
+    <!-- Hardware UART / Compete.Com Link ($002B-$002F) -->
+    <symbol name="URTT" address="ram:002B"/>
+    <symbol name="URTR" address="ram:002C"/>
+    <symbol name="URTS" address="ram:002D"/>
+    <symbol name="URTC" address="ram:002E"/>
+    <symbol name="URTB" address="ram:002F"/>
+
+    <!-- STN LCD Controller ($0030-$0032) -->
+    <symbol name="LCDC" address="ram:0030"/>
+    <symbol name="LCH"  address="ram:0031"/>
+    <symbol name="LCV"  address="ram:0032"/>
+
+    <!-- DMA Blitter Controller ($0034-$003D) -->
+    <symbol name="DMC"  address="ram:0034"/>
+    <symbol name="DMX1" address="ram:0035"/>
+    <symbol name="DMY1" address="ram:0036"/>
+    <symbol name="DMDX" address="ram:0037"/>
+    <symbol name="DMDY" address="ram:0038"/>
+    <symbol name="DMX2" address="ram:0039"/>
+    <symbol name="DMY2" address="ram:003A"/>
+    <symbol name="DMPL" address="ram:003B"/>
+    <symbol name="DMBR" address="ram:003C"/>
+    <symbol name="DMVP" address="ram:003D"/>
+
+    <!-- Sound Generator & 8-bit DAC ($0040-$004E, $0060-$007F) -->
+    <symbol name="SGC"   address="ram:0040"/>
+    <symbol name="SG0L"  address="ram:0042"/>
+    <symbol name="SG1L"  address="ram:0044"/>
+    <symbol name="SG0TH" address="ram:0046"/>
+    <symbol name="SG0TL" address="ram:0047"/>
+    <symbol name="SG1TH" address="ram:0048"/>
+    <symbol name="SG1TL" address="ram:0049"/>
+    <symbol name="SG2L"  address="ram:004A"/>
+    <symbol name="SG2TH" address="ram:004C"/>
+    <symbol name="SG2TL" address="ram:004D"/>
+    <symbol name="SGDA"  address="ram:004E"/>
+    <symbol name="SG0W0" address="ram:0060"/>
+    <symbol name="SG1W0" address="ram:0070"/>
+
+    <!-- Hardware Timers & Watchdog ($0050-$005F) -->
+    <symbol name="TM0C" address="ram:0050"/>
+    <symbol name="TM0D" address="ram:0051"/>
+    <symbol name="TM1C" address="ram:0052"/>
+    <symbol name="TM1D" address="ram:0053"/>
+    <symbol name="WDTC" address="ram:005F"/>
+
+    <!-- Internal BIOS Interrupt & Reset Vectors ($1000-$1020) -->
+    <symbol name="VEC_DMA_INT"  address="ram:1000" type="code_ptr"/>
+    <symbol name="VEC_TIM0_INT" address="ram:1002" type="code_ptr"/>
+    <symbol name="VEC_EXT_INT"  address="ram:1006" type="code_ptr"/>
+    <symbol name="VEC_UART_INT" address="ram:1008" type="code_ptr"/>
+    <symbol name="VEC_LCDC_INT" address="ram:100E" type="code_ptr"/>
+    <symbol name="VEC_TIM1_INT" address="ram:1012" type="code_ptr"/>
+    <symbol name="VEC_CK_INT"   address="ram:1016" type="code_ptr"/>
+    <symbol name="VEC_PIO_INT"  address="ram:101A" type="code_ptr"/>
+    <symbol name="VEC_WDT_INT"  address="ram:101C" type="code_ptr"/>
+    <symbol name="VEC_NMI_INT"  address="ram:101E" type="code_ptr"/>
+    <symbol name="RESET_ENTRY"  address="ram:1020" type="code" entry="true"/>
+  </default_symbols>
+
+  <default_memory_blocks>
+    <memory_block name="SFR_IRAM" start_address="ram:0000" length="0x0400" initialized="false"/>
+    <memory_block name="VRAM"     start_address="ram:A000" length="0x4000" initialized="false"/>
+    <memory_block name="NVRAM"    start_address="ram:E000" length="0x2000" initialized="false"/>
+  </default_memory_blocks>
+</processor_spec>

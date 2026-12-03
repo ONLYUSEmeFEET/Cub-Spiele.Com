@@ -14,3 +14,4 @@ Activate the matching workspace skill based on the task:
 - `sm8521-hardware-recon` — Read-only Sharp SM8521 CPU, MMU, DMA, VRAM, NVRAM, and audio subsystem tracing before editing emulator core files.
 - `lcd-visual-qa` — Zero-blind-edits visual QA for the 200×160 2-bpp STN LCD renderer, display presets, overlays, Screen-Only Mode, and Touch View.
 - `emulator-qa-release` — Typechecking (`npm run lint`), hardware invariant regression checks, and Windows/Web release verification (`npm run release:win`).
+- `gamecom-romhack-patch` — Sharp SM8521 ROM patching ("Reborn" editions), dual-plane 2-bpp sprite shade matching, Reborn label editing, and full-cycle headless harness QA.
