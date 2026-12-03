@@ -1442,22 +1442,36 @@ def build_android_apk(apk_path: str, icon_192_png: bytes, version: str):
 
 
 def find_mingw_toolchain() -> tuple[str, str]:
-    """Locates MinGW-W64 x86_64 gcc.exe and windres.exe for genuine Win32 PE32+ compilation."""
-    candidates = [
-        r'C:\mingw64\bin',
-        r'C:\msys64\ucrt64\bin',
-        r'C:\msys64\mingw64\bin',
-    ]
+    """Locates MinGW-W64 x86_64 gcc and windres for genuine Win32 PE32+ compilation."""
+    # 1. Cross-compiler (macOS Homebrew mingw-w64, Linux apt mingw-w64, or MSYS2)
+    cross_gcc = shutil.which('x86_64-w64-mingw32-gcc')
+    cross_windres = shutil.which('x86_64-w64-mingw32-windres')
+    if cross_gcc and cross_windres:
+        return cross_gcc, cross_windres
+
+    # 2. Native Windows MinGW-W64 on PATH or standard install directories
     gcc_env = shutil.which('gcc')
     windres_env = shutil.which('windres')
     if gcc_env and windres_env:
         return gcc_env, windres_env
+
+    candidates = [
+        r'C:\mingw64\bin',
+        r'C:\msys64\ucrt64\bin',
+        r'C:\msys64\mingw64\bin',
+        '/opt/homebrew/bin',
+        '/usr/local/bin',
+    ]
     for cdir in candidates:
-        g = os.path.join(cdir, 'gcc.exe')
-        w = os.path.join(cdir, 'windres.exe')
-        if os.path.exists(g) and os.path.exists(w):
-            return g, w
-    raise RuntimeError('MinGW-W64 gcc.exe and windres.exe are required to build CubSpieleCom.exe')
+        for gname, wname in (
+            ('x86_64-w64-mingw32-gcc', 'x86_64-w64-mingw32-windres'),
+            ('gcc.exe', 'windres.exe'),
+        ):
+            g = os.path.join(cdir, gname)
+            w = os.path.join(cdir, wname)
+            if os.path.exists(g) and os.path.exists(w):
+                return g, w
+    raise RuntimeError('MinGW-W64 (gcc / x86_64-w64-mingw32-gcc and windres) is required to build CubSpieleCom.exe')
 
 
 def build_windows_embedded_payload_blob(version: str) -> bytes:

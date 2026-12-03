@@ -29,6 +29,10 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install MinGW-W64 Cross-Compiler (macOS)
+        if: runner.os == 'macOS'
+        run: brew install mingw-w64
+
       - name: Install Dependencies
         run: npm ci
 
