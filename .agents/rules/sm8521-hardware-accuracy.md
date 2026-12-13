@@ -18,3 +18,6 @@ globs: "src/**/*, electron/**/*, scripts/**/*"
    - Do not add frontend `onclick` / `onpress` UI beeps (`playTouchBeep`, `playButtonPress`, `playCartridgeClick` must remain silent).
    - Do not add touch ripple/pulse animations to `LCDScreen.tsx`.
    - Maintain the continuous `0%–100%` Touch Grid Visibility Slider (`touchGridOpacity`).
+
+4. **BIOS Policy**:
+   - Keep the bundled Tiger Game.Com BIOS (`public/bios/internal.bin`, `public/bios/external.bin`, `src/emulator/officialBiosData.ts`) as-is – do not replace it with an HLE BIOS.
