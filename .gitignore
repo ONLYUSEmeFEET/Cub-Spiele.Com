@@ -17,3 +17,10 @@ __pycache__/
 *.pyc
 *.tgc
 *.cgstate
+
+# Local AI workspace tooling & deliberation logs
+.agents/
+AGENTS.md
+GEMINI.md
+PROJECT_CONTEXT.md
+specs/

@@ -1,28 +1,53 @@
-# Cub Spiele.Com – Cycle-Accurate Tiger GameCom / Game.Com (SM8521) Emulator
+# Cub Spiele.Com
 
-**Cub Spiele.Com** (`v0.2.7`) is a cycle-accurate standalone **Tiger GameCom** (**Game.Com**) emulator for the 1997 **Tiger Electronics** handheld console, powered by a Sharp **SM8521** 8/16-bit microcontroller core (4.9152 MHz), hardware DMA blitter, 16KB 2-bpp STN passive-matrix LCD scanline renderer, 8-bit `SGDA ($004E)` DAC + SG0/SG1/SG2 audio engine, dual cartridge bays with hardware `P3` chip-select isolation, **Tiger Web Link** (`gclink`), **Virtual Hayes AT Modem** (`Internet`), and a competitive **Multi-Player High Score Vault, Online Leaderboards & Hardcore Mode Ecosystem**.
+**Cub Spiele.Com** (`v0.2.7`) is a cycle-accurate Tiger Game.Com handheld emulator for Web, Windows, macOS, and Android. Play the full 1997 retail library and prototypes with authentic screen presets, touchscreen support, a multi-player high score vault, and Hardcore Mode leaderboards.
 
-## Play Online (Latest Web Version)
-- **Web Emulator (GitHub Pages)**: [https://onlyusemefeet.github.io/Cub-Spiele.Com/](https://onlyusemefeet.github.io/Cub-Spiele.Com/) – automatically built and deployed from `main`.
+<p align="center">
+  <img src="docs/screenshots/hero_handheld.png" alt="Cub Spiele.Com Tiger Game.Com Handheld View">
+</p>
 
-## Supported Platforms (`v0.2.7`)
-- **Windows 10 / 11 (x64)**: Self-Contained Single-File 64-bit PE32+ GUI executable (`CubSpieleCom.exe`, embedding the offline emulator bundle and BIOS) and Portable Archive (`CubSpieleCom-v0.2.7-win64.zip`)
-- **macOS 11+ (Universal)**: Native macOS Application Bundle (`Cub Spiele.Com.app` inside `CubSpieleCom-v0.2.7-macos-universal.zip`) with Universal Mach-O (`Apple Silicon ARM64` + `Intel x86_64`) support
-- **Android 8.0+ & Mobile Touch**: Android Universal Package (`CubSpieleCom-v0.2.7-android.apk`), Capacitor runtime config, and offline-capable Progressive Web App (`manifest.webmanifest` + Service Worker) with multi-touch D-Pad/A/B/C/D and 13×10 resistive touchscreen support
+## Screenshots
 
-## Key Features
-- **Full Retail, Prototype & `.zip` ROM Compatibility**: Supports `.bin`, `.tgc`, `.rom`, and `.zip` cartridge archives across the official Game.Com library (including *Sonic Jam*, *Resident Evil 2*, *Fighters Megamix*, *Duke Nukem 3D*, and *Lights Out*) as well as the unreleased prototype *Castlevania: Symphony of the Night* (`$0448`) with double-buffered VRAM page-flip synchronization and `MMU1..MMU4` cartridge detection.
-- **Adaptive Views, Display Menu & Touch Scaling**: Opens in **Screen-Only** view by default on Windows and macOS (`1×`–`8×` integer scaling or `Full`), and **Touch View** by default on Android and mobile devices (with configurable screen scale presets and `Compact` / `Standard` / `Large` button-only border controls). Features compact **View** submenus, a dedicated **Display** menu (**Screen Color Presets**, **Custom Screen Colors**, **LCD Contrast** & **LCD Ghosting** `0%–100%` sliders, **LCD Pixel Grid**), optional **Status Bar** (`Ctrl+B`, hidden by default), Light/Dark toggle, an **About** dialog, and **Advanced Mode** (`Tools -> Advanced Mode`).
-- **Competitive Hardcore Mode**: Locks save state loading (`F8`), enforces `>=1.0×` native 4.9152 MHz clock speed, disables CPU debugger stepping, and cryptographically signs every NVRAM score write with your rolling input entropy hash (`FNV-1a` + `MD5` seal).
-- **Multi-Player High Score Vault (`$FC60–$FEDF`)**: Create, rename, and switch between player profiles, and import `.json` or `.nvram` high score data from other players so scores from multiple players are saved side-by-side.
-- **Champions Leaderboard & Online Leaderboards**: View the best scores for each game, sync with `/api/leaderboards`, and share/verify portable Signed Score Certificates (`CSC1-...`).
-- **Authentic STN Hardware Screen Presets**: Includes calibrated display profiles for the 1997 Original Olive Green (`#71-500`), 1999 Pocket Pro Backlit Green (`#71-520`), Silver Grey (`#71-530`), Warm Amber Compact (`#71-510`), Crisp High Contrast, and custom 2-shade color blending.
+| Classic Olive Green LCD (Sonic Jam) | Pocket Monochrome LCD (Castlevania Prototype) |
+| :---: | :---: |
+| ![Olive Green LCD](docs/screenshots/sonic_olive.png) | ![Pocket Monochrome LCD](docs/screenshots/castlevania_pocket.png) |
 
-## Credits
-Special thanks to **Tiger Electronics** (creators of the 1997 **Tiger Game.Com** console and peripherals), the **MiSTer FPGA Game.Com core developers** (`MiSTer-devel/GameCom_MiSTer`), **Diskman (Brandon Cobb)** and *Diskman Presents / The end of the game.com* ([diskman.com](https://www.diskman.com/)) for Tiger Game.Com historical preservation, prototype documentation, scans, and archival resources, and the **MAME** / **mGBA** projects. See [credits.txt](./credits.txt) for a complete list of open-source libraries, hardware datasheets, and emulation references utilized by **Cub Spiele.Com**.
+| Game.Com OS Menu with 13x10 Touch Grid | High Contrast LCD Mode |
+| :---: | :---: |
+| ![Game.Com OS Menu](docs/screenshots/bios_touch_grid.png) | ![High Contrast LCD](docs/screenshots/bios_high_contrast.png) |
 
-## License
-**Cub Spiele.Com** is released under the [MIT License](./LICENSE). Copyright © 2026 AJ Ryan (`@ONLYUSEmeFEET`). Third-party open-source attributions and hardware trademark notices are included in [LICENSE](./LICENSE) and [credits.txt](./credits.txt).
+## What's Included
 
-## Tags
-`emulator` `gamecom` `tiger-game-com` `sm8521` `sharp-sm8521` `hardcore-mode` `online-leaderboards` `high-scores` `handheld-emulator` `retro-gaming` `nvram` `stn-lcd` `typescript` `electron` `windows-x64`
+- **Play Anywhere:** Launch the latest version straight in your browser at [onlyusemefeet.github.io/Cub-Spiele.Com](https://onlyusemefeet.github.io/Cub-Spiele.Com/). Native builds also ship for Windows 10/11 (`CubSpieleCom.exe` and `CubSpieleCom-v0.2.7-win64.zip`), macOS 11+ Universal (`CubSpieleCom-v0.2.7-macos-universal.zip`), and Android 8.0+ (`CubSpieleCom-v0.2.7-android.apk` plus offline PWA).
+- **Full Retail and Prototype Compatibility:** Load `.bin`, `.tgc`, `.rom`, and `.zip` cartridge files across the Game.Com library (*Sonic Jam*, *Resident Evil 2*, *Fighters Megamix*, *Duke Nukem 3D*, *Lights Out*) plus the unreleased *Castlevania: Symphony of the Night* prototype. Supports dual cartridge slots, Tiger Web Link, and a virtual modem.
+- **Screen-Only and Handheld Touch Views:** Desktop builds open in clean Screen-Only view with 1x-8x integer scaling or fullscreen. Mobile devices open in Touch View with multi-touch buttons and a responsive 13x10 touchscreen.
+- **Authentic LCD Presets:** Open the **Display** menu for calibrated 1997 Olive Green, 1999 Pocket Pro Backlit Green, Silver Grey, Warm Amber, High Contrast, or custom 2-shade color palettes. Includes live Contrast, LCD Ghosting (0%-100%), and Pixel Grid controls.
+- **Multi-Player High Score Vault:** Create and switch player profiles so everyone's high scores stay saved side-by-side. Import `.json` or `.nvram` high score files from other players.
+- **Hardcore Mode and Online Leaderboards:** Enable Hardcore Mode to lock save state loading and enforce 1.0x native clock speed for verified leaderboard runs. Sync scores online and share verifiable score certificates.
+
+## How to Play
+
+*Note: No retail game cartridges are included here. Supply your own legally owned Tiger Game.Com cartridge files (`.tgc`, `.bin`, `.rom`, or `.zip`).*
+
+1. Open the [Web Emulator](https://onlyusemefeet.github.io/Cub-Spiele.Com/) or download the Windows, macOS, or Android package from the Releases page.
+2. Load a Game.Com cartridge file or launch into the built-in Game.Com OS menu (including Solitaire).
+3. Use the **View** and **Display** menus to adjust scaling, touch controls, color presets, contrast, and LCD ghosting.
+4. Press `Ctrl + B` anytime on desktop to toggle the optional Status Bar, or open **Tools -> Advanced Mode** for debugger tools.
+
+## Building from Source
+
+Requires Node.js 20+ (and Python 3 for Windows release packaging).
+
+```powershell
+npm install
+npm run dev
+npm run build
+```
+
+## Technical Details
+
+For Sharp SM8521 hardware accuracy, memory and NVRAM high score layouts, Hardcore Mode signing, and release build scripts, read [`docs/internals.md`](docs/internals.md).
+
+---
+
+Created by [ONLYUSEmeFEET](https://github.com/ONLYUSEmeFEET) with thanks to Tiger Electronics, the MiSTer FPGA Game.Com core team, Diskman ([diskman.com](https://www.diskman.com/)), MAME, and mGBA. Licensed under [LICENSE](LICENSE); see [credits.txt](credits.txt) for full attributions.
