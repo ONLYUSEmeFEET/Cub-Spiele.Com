@@ -1,4 +1,4 @@
-# GhidraSM8521 — Sharp SM8521 & Tiger Game.Com Extension for Ghidra
+# GhidraSM8521 – Sharp SM8521 & Tiger Game.Com Extension for Ghidra
 
 A complete **Sharp SM8521 / SM8500** SLEIGH processor module and automatic **Tiger Game.Com** ROM & BIOS loader for **Ghidra 12+**.
 
@@ -30,7 +30,7 @@ Built and verified against the cycle-accurate SM8521 CPU core in **Cub Spiele.Co
 1. Download `GhidraSM8521.zip` from Releases (or build it yourself below).
 2. Open Ghidra → **File → Install Extensions…**
 3. Click **`+`**, select `GhidraSM8521.zip`, check **GhidraSM8521**, click **OK**, and restart Ghidra.
-4. Drag & drop any Tiger Game.Com `.tgc`, `.bin`, `internal.bin`, or `external.bin` file into your Ghidra project—**Tiger Game.Com ROM / BIOS (SM8521)** and **`SM8521:BE:16:default`** will be selected automatically!
+4. Drag & drop any Tiger Game.Com `.tgc`, `.bin`, `internal.bin`, or `external.bin` file into your Ghidra project – **Tiger Game.Com ROM / BIOS (SM8521)** and **`SM8521:BE:16:default`** will be selected automatically!
 
 ---
 
@@ -54,4 +54,4 @@ This compiles `sm8521.slaspec` → `sm8521.sla`, compiles `GameComRomLoader.java
 - [ ] DMA blit structure & 2-bpp dual-plane sprite analyzer
 
 ## License
-MIT License — see [LICENSE](./LICENSE).
+MIT License – see [LICENSE](./LICENSE).
