@@ -4,6 +4,8 @@ A complete **Sharp SM8521 / SM8500** SLEIGH processor module and automatic **Tig
 
 Built and verified against the cycle-accurate SM8521 CPU core in **Cub Spiele.Com** and tested on real Tiger Game.Com hardware firmware (`internal.bin`, `external.bin`) and retail/prototype `.tgc` cartridges.
 
+*AI Disclosure: Developed with AI assistance from Gemini 4 (Gemini 4 Neon) in Google Antigravity.*
+
 ---
 
 ## Features
@@ -54,4 +56,8 @@ This compiles `sm8521.slaspec` → `sm8521.sla`, compiles `GameComRomLoader.java
 - [ ] DMA blit structure & 2-bpp dual-plane sprite analyzer
 
 ## License
-MIT License – see [LICENSE](./LICENSE).
+MIT License. See [LICENSE](./LICENSE).
+
+---
+
+Created by [ONLYUSEmeFEET](https://github.com/ONLYUSEmeFEET) with AI assistance from Gemini 4 (Gemini 4 Neon) in Google Antigravity.
