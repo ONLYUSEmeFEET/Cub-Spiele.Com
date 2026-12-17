@@ -2,6 +2,8 @@
 
 **Cub Spiele.Com** (`v0.2.7`) is a cycle-accurate Tiger Game.Com handheld emulator for Web, Windows, macOS, and Android. Play the full 1997 retail library and prototypes with authentic screen presets, touchscreen support, a multi-player high score vault, and Hardcore Mode leaderboards.
 
+*AI Disclosure: Developed with AI assistance from Gemini 4 (Gemini 4 Neon) in Google Antigravity.*
+
 <p align="center">
   <img src="docs/screenshots/hero_handheld.png" alt="Cub Spiele.Com Tiger Game.Com Handheld View">
 </p>
@@ -50,4 +52,4 @@ For Sharp SM8521 hardware accuracy, memory and NVRAM high score layouts, Hardcor
 
 ---
 
-Created by [ONLYUSEmeFEET](https://github.com/ONLYUSEmeFEET) with thanks to Tiger Electronics, the MiSTer FPGA Game.Com core team, Diskman ([diskman.com](https://www.diskman.com/)), MAME, and mGBA. Licensed under [LICENSE](LICENSE); see [credits.txt](credits.txt) for full attributions.
+Created by [ONLYUSEmeFEET](https://github.com/ONLYUSEmeFEET) with AI assistance from Gemini 4 (Gemini 4 Neon) in Google Antigravity, with thanks to Tiger Electronics, the MiSTer FPGA Game.Com core team, Diskman ([diskman.com](https://www.diskman.com/)), MAME, and mGBA. Licensed under [LICENSE](LICENSE); see [credits.txt](credits.txt) for full attributions.
