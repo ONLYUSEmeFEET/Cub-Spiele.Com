@@ -1,6 +1,8 @@
 # Cub Spiele.Com
 
-**Cub Spiele.Com** (`v0.2.7`) is a cycle-accurate Tiger Game.Com handheld emulator for Web, Windows, macOS, and Android. Play the full 1997 retail library and prototypes with authentic screen presets, touchscreen support, a multi-player high score vault, and Hardcore Mode leaderboards.
+**Cub Spiele.Com** (`v0.2.8`) is a cycle-accurate Tiger Game.Com handheld emulator for Web, Windows, macOS, and Android. Play the full 1997 retail library and prototypes with authentic screen presets, touchscreen support, a multi-player high score vault, and Hardcore Mode leaderboards.
+
+*AI Disclosure: Developed with AI assistance from Gemini 4 (Gemini 4 Neon) in Google Antigravity.*
 
 *AI Disclosure: Developed with AI assistance from Gemini 4 (Gemini 4 Neon) in Google Antigravity.*
 
@@ -20,12 +22,12 @@
 
 ## What's Included
 
-- **Play Anywhere:** Launch the latest version straight in your browser at [onlyusemefeet.github.io/Cub-Spiele.Com](https://onlyusemefeet.github.io/Cub-Spiele.Com/). Native builds also ship for Windows 10/11 (`CubSpieleCom.exe` and `CubSpieleCom-v0.2.7-win64.zip`), macOS 11+ Universal (`CubSpieleCom-v0.2.7-macos-universal.zip`), and Android 8.0+ (`CubSpieleCom-v0.2.7-android.apk` plus offline PWA).
+- **Play Anywhere:** Launch the latest version straight in your browser at [onlyusemefeet.github.io/Cub-Spiele.Com](https://onlyusemefeet.github.io/Cub-Spiele.Com/). Native builds also ship for Windows 10/11 (`CubSpieleCom.exe` and `CubSpieleCom-v0.2.8-win64.zip`), macOS 11+ Universal (`CubSpieleCom-v0.2.8-macos-universal.zip`), and Android 8.0+ (`CubSpieleCom-v0.2.8-android.apk` plus offline PWA).
 - **Full Retail and Prototype Compatibility:** Load `.bin`, `.tgc`, `.rom`, and `.zip` cartridge files across the Game.Com library (*Sonic Jam*, *Resident Evil 2*, *Fighters Megamix*, *Duke Nukem 3D*, *Lights Out*) plus the unreleased *Castlevania: Symphony of the Night* prototype. Supports dual cartridge slots, Tiger Web Link, and a virtual modem.
-- **Screen-Only and Handheld Touch Views:** Desktop builds open in clean Screen-Only view with 1x-8x integer scaling or fullscreen. Mobile devices open in Touch View with multi-touch buttons and a responsive 13x10 touchscreen.
-- **Authentic LCD Presets:** Open the **Display** menu for calibrated 1997 Olive Green, 1999 Pocket Pro Backlit Green, Silver Grey, Warm Amber, High Contrast, or custom 2-shade color palettes. Includes live Contrast, LCD Ghosting (0%-100%), and Pixel Grid controls.
+- **Screen-Only, Overlay Menu, and Handheld Touch Views:** Desktop builds open in clean Screen-Only view with 1x-8x integer scaling or fullscreen (`F4` toggles the menu bar, `F6` cycles scaling, `F7` cycles display presets, and `Esc` or gamepad `Start+Select` opens the controller-navigable Quick Overlay Menu). Mobile devices open in Touch View with multi-touch buttons and a responsive 13x10 touchscreen.
+- **Authentic LCD Presets and Native Screenshots:** Open the **Display** menu for calibrated 1997 Olive Green, Survival Contrast (Crisp Olive), 1999 Pocket Pro Backlit Green, Silver Grey, Warm Amber, High Contrast, or custom 2-shade color palettes, plus live Contrast, LCD Ghosting (0%-100%), and Pixel Grid controls. Press `F9` / `F12` to capture native 200x160 PNG or 24-bit BMP screenshots (palette-applied or raw 4-shade).
 - **Multi-Player High Score Vault:** Create and switch player profiles so everyone's high scores stay saved side-by-side. Import `.json` or `.nvram` high score files from other players.
-- **Hardcore Mode and Online Leaderboards:** Enable Hardcore Mode to lock save state loading and enforce 1.0x native clock speed for verified leaderboard runs. Sync scores online and share verifiable score certificates.
+- **Hardcore Mode and Verified Score Vault:** Enable Hardcore Mode to lock save state loading and enforce 1.0x native clock speed for verified runs. Share verifiable Signed Score Certificates (`CSC1`) locally or connect a custom relay server in Advanced Mode.
 
 ## How to Play
 

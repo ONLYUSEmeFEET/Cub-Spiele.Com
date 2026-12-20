@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cub-spiele-com-v0.2.7';
+const CACHE_NAME = 'cub-spiele-com-v0.2.8';
 const CORE_ASSETS = [
   './',
   './index.html',

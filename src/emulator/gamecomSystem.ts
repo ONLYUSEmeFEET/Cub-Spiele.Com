@@ -39,6 +39,9 @@ import {
   RecentGameEntry,
   LCDPaletteId,
   PALETTES,
+  GAMECOM_SCREEN_PRESET_ORDER,
+  ScreenshotFormat,
+  ScreenshotOptions,
   DEFAULT_LIGHT_SHADE,
   DEFAULT_DARK_SHADE,
   blendTwoShades,
@@ -89,6 +92,9 @@ export function createDefaultInputBindings(): InputBindingsConfig {
       screenshot: ['F9', 'F12'],
       powerToggle: ['F10'],
       fullscreen: ['F11'],
+      toggleMenuBar: ['F4'],
+      cycleScaling: ['F6'],
+      cyclePalette: ['F7'],
       frameAdvance: ['KeyF'],
       rewind: ['BracketLeft'],
       reset: ['KeyR']
@@ -325,6 +331,10 @@ export class GameComSystem {
     consoleModel: 'original',
     bezelZoom: 'auto',
     showBottomBar: false,
+    hideMenuBar: false,
+    screenshotFormat: 'png',
+    screenshotResolution: 'native',
+    screenshotMode: 'palette',
     contrast: 1.0,
     volume: 0.2,
     muted: false,
@@ -1182,6 +1192,18 @@ export class GameComSystem {
         } else {
           this.settings.showBottomBar = false;
         }
+        if (typeof parsedV?.hideMenuBar === 'boolean') {
+          this.settings.hideMenuBar = parsedV.hideMenuBar;
+        }
+        if (parsedV?.screenshotFormat === 'png' || parsedV?.screenshotFormat === 'bmp') {
+          this.settings.screenshotFormat = parsedV.screenshotFormat;
+        }
+        if (parsedV?.screenshotResolution === 'native' || parsedV?.screenshotResolution === 'scaled') {
+          this.settings.screenshotResolution = parsedV.screenshotResolution;
+        }
+        if (parsedV?.screenshotMode === 'palette' || parsedV?.screenshotMode === 'raw') {
+          this.settings.screenshotMode = parsedV.screenshotMode;
+        }
         if (isMigratedFromLegacy && this.linkCable.instanceId !== 2) {
           this.saveViewSettingsToStorage();
         }
@@ -1297,7 +1319,11 @@ export class GameComSystem {
           vsync: this.settings.vsync,
           touchGridOpacity: this.settings.touchGridOpacity,
           showStylusReticle: this.settings.showStylusReticle,
-          showBottomBar: this.settings.showBottomBar
+          showBottomBar: this.settings.showBottomBar,
+          hideMenuBar: this.settings.hideMenuBar,
+          screenshotFormat: this.settings.screenshotFormat,
+          screenshotResolution: this.settings.screenshotResolution,
+          screenshotMode: this.settings.screenshotMode
         })
       );
     } catch {
@@ -1431,12 +1457,73 @@ export class GameComSystem {
     return next;
   }
 
+  public toggleMenuBar(hidden?: boolean): boolean {
+    const next = hidden !== undefined ? hidden : !this.settings.hideMenuBar;
+    this.settings.hideMenuBar = next;
+    this.saveViewSettingsToStorage();
+    return next;
+  }
+
   /**
-   * Captures a clean PNG screenshot of the 200x160 LCD display and downloads it.
+   * Cycles through Screen-Only scaling modes: Integer Fit -> Full Fit -> 2x -> 3x -> 4x.
    */
-  public captureScreenshot(): { filename: string; dataUrl: string } {
+  public cycleScreenScaling(): string {
+    if (this.settings.viewMode !== 'screen-only') {
+      this.setViewMode('screen-only');
+    }
+    if (this.settings.screenFitMode === 'full' && this.settings.integerScaling) {
+      this.settings.integerScaling = false;
+      this.saveViewSettingsToStorage();
+      return 'Fit Full (Smooth Aspect)';
+    }
+    if (this.settings.screenFitMode === 'full' && !this.settings.integerScaling) {
+      this.settings.screenFitMode = 'scale';
+      this.settings.integerScaling = true;
+      this.settings.screenScale = 2;
+      this.saveViewSettingsToStorage();
+      return '2x Integer (400x320)';
+    }
+    if (this.settings.screenScale < 4) {
+      const next = Math.max(2, Math.min(4, Math.round(this.settings.screenScale) + 1));
+      this.settings.screenScale = next;
+      this.settings.integerScaling = true;
+      this.saveViewSettingsToStorage();
+      return `${next}x Integer (${200 * next}x${160 * next})`;
+    }
+    this.settings.screenFitMode = 'full';
+    this.settings.integerScaling = true;
+    this.saveViewSettingsToStorage();
+    return 'Integer Fit';
+  }
+
+  /**
+   * Cycles through the built-in LCD display presets.
+   */
+  public cycleScreenPreset(direction: 1 | -1 = 1): string {
+    const order = GAMECOM_SCREEN_PRESET_ORDER;
+    const currentIdx = order.indexOf(this.settings.palette as Exclude<LCDPaletteId, 'custom'>);
+    const nextIdx =
+      currentIdx < 0
+        ? 0
+        : (currentIdx + direction + order.length) % order.length;
+    const nextId = order[nextIdx];
+    this.applyScreenPreset(nextId, true);
+    return PALETTES[nextId].name;
+  }
+
+  /**
+   * Captures a clean PNG or 24-bit BMP screenshot of the 200x160 LCD display and downloads it.
+   */
+  public captureScreenshot(
+    override?: Partial<ScreenshotOptions>
+  ): { filename: string; dataUrl: string; width: number; height: number; format: ScreenshotFormat } {
+    const opts: ScreenshotOptions = {
+      format: override?.format ?? this.settings.screenshotFormat ?? 'png',
+      resolution: override?.resolution ?? this.settings.screenshotResolution ?? 'native',
+      mode: override?.mode ?? this.settings.screenshotMode ?? 'palette'
+    };
     const scale = this.settings.screenScale || 3;
-    const dataUrl = this.lcd.captureScreenshotDataUrl(scale);
+    const captured = this.lcd.captureFrame(opts, scale);
     const activeCart = this.getActiveCartridge();
     const rawTitle =
       this.activeApp === 'CARTRIDGE' && activeCart ? activeCart.title : 'System-Menu';
@@ -1449,18 +1536,26 @@ export class GameComSystem {
     const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(
       now.getHours()
     )}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
-    const filename = `CubSpieleCom-${cleanTitle}-${stamp}.png`;
+    const resSuffix = opts.resolution === 'native' ? '200x160' : `${captured.width}x${captured.height}`;
+    const modeSuffix = opts.mode === 'raw' ? '-raw' : '';
+    const filename = `CubSpieleCom-${cleanTitle}-${resSuffix}${modeSuffix}-${stamp}.${captured.format}`;
 
     if (typeof document !== 'undefined') {
       const link = document.createElement('a');
-      link.href = dataUrl;
+      link.href = captured.dataUrl;
       link.download = filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
     }
 
-    return { filename, dataUrl };
+    return {
+      filename,
+      dataUrl: captured.dataUrl,
+      width: captured.width,
+      height: captured.height,
+      format: captured.format
+    };
   }
 
   public saveDisplaySettingsToStorage() {

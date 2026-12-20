@@ -17,7 +17,8 @@ import { CompeteLinkModal } from './components/CompeteLinkModal';
 import { VirtualModemModal } from './components/VirtualModemModal';
 import { AboutModal } from './components/AboutModal';
 import { SaveStatesModal } from './components/SaveStatesModal';
-import { GameComButtons } from './emulator/types';
+import { OverlayMenu } from './components/OverlayMenu';
+import { GameComButtons, ScreenshotOptions } from './emulator/types';
 import { parseRecompLaunchContext, RecompLaunchContext } from './emulator/recompLauncher';
 
 export function App() {
@@ -41,6 +42,11 @@ export function App() {
   const [isVirtualModemOpen, setIsVirtualModemOpen] = useState(false);
   const [isSaveStatesOpen, setIsSaveStatesOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isOverlayMenuOpen, setIsOverlayMenuOpen] = useState(false);
+  const [isFullscreenActive, setIsFullscreenActive] = useState(false);
+  const preOverlayPausedRef = useRef<boolean>(false);
+  const isOverlayOpenRef = useRef<boolean>(false);
+  const hasBlockingModalRef = useRef<boolean>(false);
 
   // Drag & Drop ROM overlay state
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -61,11 +67,73 @@ export function App() {
     }, 3000);
   }, []);
 
-  const handleTakeScreenshot = useCallback(() => {
-    const snap = system.captureScreenshot();
-    showToast(`Screenshot saved: ${snap.filename}`);
+  const handleTakeScreenshot = useCallback(
+    (override?: Partial<ScreenshotOptions>) => {
+      const snap = system.captureScreenshot(override);
+      showToast(
+        `Screenshot saved: ${snap.filename} (${snap.width}x${snap.height} ${snap.format.toUpperCase()})`
+      );
+      forceUpdate();
+    },
+    [system, showToast, forceUpdate]
+  );
+
+  const openOverlayMenu = useCallback(() => {
+    if (isOverlayOpenRef.current) return;
+    preOverlayPausedRef.current = system.isPaused;
+    system.isPaused = true;
+    isOverlayOpenRef.current = true;
+    setIsOverlayMenuOpen(true);
     forceUpdate();
-  }, [system, showToast, forceUpdate]);
+  }, [system, forceUpdate]);
+
+  const closeOverlayMenu = useCallback(() => {
+    if (!isOverlayOpenRef.current) return;
+    isOverlayOpenRef.current = false;
+    setIsOverlayMenuOpen(false);
+    system.isPaused = preOverlayPausedRef.current;
+    forceUpdate();
+  }, [system, forceUpdate]);
+
+  useEffect(() => {
+    hasBlockingModalRef.current =
+      isLibraryOpen ||
+      isAccuracyOpen ||
+      isDebuggerOpen ||
+      isKeybindsOpen ||
+      isHighScoresOpen ||
+      isPhoneBookOpen ||
+      isBiosOpen ||
+      isWindowsReleaseOpen ||
+      isColorCustomizerOpen ||
+      isLinkCableOpen ||
+      isVirtualModemOpen ||
+      isSaveStatesOpen ||
+      isAboutOpen;
+  }, [
+    isLibraryOpen,
+    isAccuracyOpen,
+    isDebuggerOpen,
+    isKeybindsOpen,
+    isHighScoresOpen,
+    isPhoneBookOpen,
+    isBiosOpen,
+    isWindowsReleaseOpen,
+    isColorCustomizerOpen,
+    isLinkCableOpen,
+    isVirtualModemOpen,
+    isSaveStatesOpen,
+    isAboutOpen
+  ]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreenActive(Boolean(document.fullscreenElement));
+      forceUpdate();
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, [forceUpdate]);
 
   // Periodic UI refresh for FPS and status bar + Electron menu bridge + Competitive callbacks
   useEffect(() => {
@@ -328,6 +396,21 @@ export function App() {
         return;
       }
 
+      if (
+        e.code === 'Escape' &&
+        !isOverlayOpenRef.current &&
+        !hasBlockingModalRef.current &&
+        !document.querySelector('[data-topbar-dropdown]')
+      ) {
+        e.preventDefault();
+        openOverlayMenu();
+        return;
+      }
+
+      if (isOverlayOpenRef.current) {
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyO') {
         e.preventDefault();
         setIsLibraryOpen(true);
@@ -401,6 +484,33 @@ export function App() {
         } else {
           document.exitFullscreen().catch(() => {});
         }
+        return;
+      }
+
+      if (
+        (e.altKey && e.code === 'KeyM') ||
+        (!e.ctrlKey && !e.metaKey && !e.altKey && hasKey('toggleMenuBar', e.code))
+      ) {
+        e.preventDefault();
+        const hidden = system.toggleMenuBar();
+        showToast(hidden ? 'Menu Bar Hidden (F4 or Esc to restore)' : 'Menu Bar Shown');
+        forceUpdate();
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && hasKey('cycleScaling', e.code)) {
+        e.preventDefault();
+        const label = system.cycleScreenScaling();
+        showToast(`Screen Scaling: ${label}`);
+        forceUpdate();
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && hasKey('cyclePalette', e.code)) {
+        e.preventDefault();
+        const name = system.cycleScreenPreset(1);
+        showToast(`Display Preset: ${name}`);
+        forceUpdate();
         return;
       }
 
@@ -607,6 +717,7 @@ export function App() {
     };
     let prevPadStylusTouch = false;
     let prevPadL3 = false;
+    let prevPadOverlayCombo = false;
     const prevP2PadButtons: Partial<Record<keyof GameComButtons, boolean>> = {};
 
     const releasePadButtons = () => {
@@ -735,6 +846,25 @@ export function App() {
       const anyPadAction = (action: keyof typeof padBindings) =>
         (padBindings[action] || []).some((idx) => btnPressed(idx));
 
+      // Open/close Quick Overlay Menu via Start+Select, L1+R1, or Guide button
+      const overlayComboNow =
+        (btnPressed(8) && btnPressed(9)) ||
+        (btnPressed(4) && btnPressed(5)) ||
+        btnPressed(16);
+      if (overlayComboNow && !prevPadOverlayCombo && !hasBlockingModalRef.current) {
+        if (isOverlayOpenRef.current) {
+          closeOverlayMenu();
+        } else {
+          releaseAllActiveInputs();
+          openOverlayMenu();
+        }
+      }
+      prevPadOverlayCombo = overlayComboNow;
+
+      if (isOverlayOpenRef.current) {
+        return;
+      }
+
       // Toggle D-Pad Stylus Mode
       const l3Now = anyPadAction('toggleStylusMode');
       if (l3Now && !prevPadL3) {
@@ -858,7 +988,7 @@ export function App() {
       window.removeEventListener('blur', releaseAllActiveInputs);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [system, forceUpdate, showToast, handleTakeScreenshot]);
+  }, [system, forceUpdate, showToast, handleTakeScreenshot, openOverlayMenu, closeOverlayMenu]);
 
   // Global Drag-and-Drop ROM handler
   const handleDragOver = (e: React.DragEvent) => {
@@ -911,7 +1041,8 @@ export function App() {
         </div>
       )}
 
-      {/* Single Native Desktop Menu Bar */}
+      {/* Single Native Desktop Menu Bar (auto-hidden in Fullscreen or when Hide Menu Bar is active) */}
+      {!system.settings.hideMenuBar && !isFullscreenActive && (
       <TopBar
         system={system}
         onOpenLibrary={() => setIsLibraryOpen(true)}
@@ -948,11 +1079,13 @@ export function App() {
         onOpenWindowsRelease={() => setIsWindowsReleaseOpen(true)}
         onOpenColorCustomizer={() => setIsColorCustomizerOpen(true)}
         onOpenSaveStates={() => setIsSaveStatesOpen(true)}
+        onOpenOverlayMenu={openOverlayMenu}
         onShowToast={showToast}
         onOpenAbout={() => setIsAboutOpen(true)}
         onTakeScreenshot={handleTakeScreenshot}
         onUpdate={forceUpdate}
       />
+      )}
 
       {/* Clean Central Emulator Viewport */}
       <main
@@ -1169,6 +1302,16 @@ export function App() {
         system={system}
         onUpdate={forceUpdate}
         onShowToast={showToast}
+      />
+
+      <OverlayMenu
+        isOpen={isOverlayMenuOpen}
+        system={system}
+        onClose={closeOverlayMenu}
+        onTakeScreenshot={handleTakeScreenshot}
+        onOpenLibrary={() => setIsLibraryOpen(true)}
+        onShowToast={showToast}
+        onUpdate={forceUpdate}
       />
 
       <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />

@@ -726,6 +726,33 @@ export const HighScoreVaultModal: React.FC<HighScoreVaultModalProps> = ({
           {/* ===================================================================== */}
           {activeTab === 'leaderboard' && (
             <div className="space-y-5">
+              {/* Clear Local Vault vs. Custom Relay Status Banner */}
+              <div
+                className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                  lb.syncStatus === 'online'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700/60 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-zinc-100 dark:bg-zinc-900/80 border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      lb.syncStatus === 'online' ? 'bg-emerald-500' : 'bg-amber-500'
+                    }`}
+                  />
+                  <span className="font-semibold">
+                    {lb.syncStatus === 'online'
+                      ? 'Custom Relay Connected'
+                      : 'Local Verified Vault (Offline)'}
+                  </span>
+                  <span className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                    {lb.syncStatus === 'online'
+                      ? 'Syncing verified scores with your configured relay server.'
+                      : 'Scores are stored locally and verified via Signed Score Certificates (CSC1). Configure a custom relay URL in Advanced Mode to sync online.'}
+                  </span>
+                </div>
+              </div>
+
               {!hs.isProfileLeaderboardEligible() && (
                 <form
                   onSubmit={handleQuickClaimProfile}
@@ -826,7 +853,11 @@ export const HighScoreVaultModal: React.FC<HighScoreVaultModalProps> = ({
                       className="px-3.5 py-1.5 bg-[#4c5931] hover:bg-[#5c6b3d] disabled:opacity-50 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isSyncingOnline ? 'animate-spin' : ''}`} />
-                      <span>Sync Online Leaderboard</span>
+                      <span>
+                        {lb.customEndpointUrl.trim() || lb.syncStatus === 'online'
+                          ? 'Sync Custom Relay'
+                          : 'Refresh Local Vault'}
+                      </span>
                     </button>
                     <button
                       onClick={() => setActiveTab('profiles')}

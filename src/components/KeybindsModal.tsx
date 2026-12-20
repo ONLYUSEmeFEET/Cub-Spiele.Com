@@ -84,9 +84,12 @@ const ACTION_ROWS: ActionRowDef[] = [
   { id: 'rewind', label: 'Rewind (-15 Frames — Casual)', supportsGamepad: false },
   { id: 'saveState', label: 'Save State (Active Slot)', supportsGamepad: false },
   { id: 'loadState', label: 'Load State (Active Slot — Casual)', supportsGamepad: false },
-  { id: 'screenshot', label: 'Take Screenshot (PNG)', supportsGamepad: false },
+  { id: 'screenshot', label: 'Take Screenshot (PNG / BMP)', supportsGamepad: false },
   { id: 'powerToggle', label: 'Power On / Power Off', supportsGamepad: false },
   { id: 'fullscreen', label: 'Toggle Fullscreen', supportsGamepad: false },
+  { id: 'toggleMenuBar', label: 'Hide / Show Menu Bar', supportsGamepad: false },
+  { id: 'cycleScaling', label: 'Cycle Screen Scaling (Fit / Integer)', supportsGamepad: false },
+  { id: 'cyclePalette', label: 'Cycle LCD Display Preset', supportsGamepad: false },
   { id: 'reset', label: 'Reset System', supportsGamepad: false }
 ];
 

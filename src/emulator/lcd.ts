@@ -4,7 +4,83 @@
  * ghosting/persistence, customizable palettes, and contrast controls.
  */
 
-import { LCDPaletteId, PALETTES, hexToRgbTuple } from './types';
+import {
+  LCDPaletteId,
+  PALETTES,
+  ScreenshotFormat,
+  ScreenshotOptions,
+  hexToRgbTuple
+} from './types';
+
+const RAW_4SHADE_RGB: [
+  [number, number, number],
+  [number, number, number],
+  [number, number, number],
+  [number, number, number]
+] = [
+  [255, 255, 255],
+  [170, 170, 170],
+  [85, 85, 85],
+  [0, 0, 0]
+];
+
+/**
+ * Encodes an RGBA pixel buffer into an uncompressed 24-bit Windows BMP byte array.
+ * Zero external dependencies; rows are stored bottom-up in BGR order with 4-byte row alignment.
+ */
+export function encodeRgbaToBmpBytes(
+  width: number,
+  height: number,
+  rgba: Uint8ClampedArray
+): Uint8Array {
+  const rowStride = (width * 3 + 3) & ~3;
+  const pixelDataSize = rowStride * height;
+  const fileSize = 54 + pixelDataSize;
+  const out = new Uint8Array(fileSize);
+  const view = new DataView(out.buffer);
+
+  // BITMAPFILEHEADER (14 bytes)
+  out[0] = 0x42; // 'B'
+  out[1] = 0x4d; // 'M'
+  view.setUint32(2, fileSize, true);
+  view.setUint32(6, 0, true);
+  view.setUint32(10, 54, true); // pixel data offset
+
+  // BITMAPINFOHEADER (40 bytes)
+  view.setUint32(14, 40, true); // header size
+  view.setInt32(18, width, true);
+  view.setInt32(22, height, true); // positive height = bottom-up DIB
+  view.setUint16(26, 1, true); // color planes
+  view.setUint16(28, 24, true); // 24-bit RGB
+  view.setUint32(30, 0, true); // BI_RGB (uncompressed)
+  view.setUint32(34, pixelDataSize, true);
+  view.setInt32(38, 2835, true); // ~72 DPI X
+  view.setInt32(42, 2835, true); // ~72 DPI Y
+  view.setUint32(46, 0, true);
+  view.setUint32(50, 0, true);
+
+  for (let y = 0; y < height; y++) {
+    const srcRow = (height - 1 - y) * width * 4;
+    let dstOffset = 54 + y * rowStride;
+    for (let x = 0; x < width; x++) {
+      const srcIdx = srcRow + x * 4;
+      out[dstOffset++] = rgba[srcIdx + 2]; // B
+      out[dstOffset++] = rgba[srcIdx + 1]; // G
+      out[dstOffset++] = rgba[srcIdx]; // R
+    }
+  }
+
+  return out;
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
 
 export const SCREEN_WIDTH = 200;
 export const SCREEN_HEIGHT = 160;
@@ -459,19 +535,146 @@ export class LCDSubsystem {
   }
 
   /**
+   * Builds a clean 200x160 RGBA pixel buffer directly from the current 2-bpp framebuffer
+   * without grid lines, bezel shadows, or HUD overlays.
+   */
+  private buildNativeFrameRgba(mode: 'palette' | 'raw'): Uint8ClampedArray {
+    const palette = PALETTES[this.paletteId] || PALETTES.original;
+    const rgb =
+      mode === 'raw'
+        ? RAW_4SHADE_RGB
+        : this.paletteId === 'custom'
+        ? this.customRgbColors
+        : palette.rgbColors;
+    const rgba = new Uint8ClampedArray(SCREEN_WIDTH * SCREEN_HEIGHT * 4);
+    const applyContrast = mode === 'palette' && this.contrast !== 1.0;
+
+    for (let i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; i++) {
+      const shade = this.currentBuffer[i] & 0x03;
+      const c = rgb[shade];
+      let r = c[0];
+      let g = c[1];
+      let b = c[2];
+      if (applyContrast) {
+        r = Math.min(255, Math.max(0, ((r / 255 - 0.5) * this.contrast + 0.5) * 255));
+        g = Math.min(255, Math.max(0, ((g / 255 - 0.5) * this.contrast + 0.5) * 255));
+        b = Math.min(255, Math.max(0, ((b / 255 - 0.5) * this.contrast + 0.5) * 255));
+      }
+      const off = i * 4;
+      rgba[off] = r;
+      rgba[off + 1] = g;
+      rgba[off + 2] = b;
+      rgba[off + 3] = 255;
+    }
+
+    return rgba;
+  }
+
+  /**
+   * Captures a clean PNG or 24-bit BMP screenshot at native 200x160 resolution
+   * or integer-scaled resolution, in either active palette or raw 4-shade mode.
+   */
+  public captureFrame(
+    options?: Partial<ScreenshotOptions>,
+    scaleFactor: number = 3
+  ): { dataUrl: string; width: number; height: number; format: ScreenshotFormat } {
+    const format: ScreenshotFormat = options?.format === 'bmp' ? 'bmp' : 'png';
+    const resolution = options?.resolution === 'scaled' ? 'scaled' : 'native';
+    const mode = options?.mode === 'raw' ? 'raw' : 'palette';
+
+    if (resolution === 'native') {
+      const rgba = this.buildNativeFrameRgba(mode);
+      if (format === 'bmp') {
+        const bmpBytes = encodeRgbaToBmpBytes(SCREEN_WIDTH, SCREEN_HEIGHT, rgba);
+        return {
+          dataUrl: `data:image/bmp;base64,${uint8ToBase64(bmpBytes)}`,
+          width: SCREEN_WIDTH,
+          height: SCREEN_HEIGHT,
+          format: 'bmp'
+        };
+      }
+      const snapCanvas = document.createElement('canvas');
+      snapCanvas.width = SCREEN_WIDTH;
+      snapCanvas.height = SCREEN_HEIGHT;
+      const snapCtx = snapCanvas.getContext('2d');
+      if (snapCtx) {
+        const imgData = snapCtx.createImageData(SCREEN_WIDTH, SCREEN_HEIGHT);
+        imgData.data.set(rgba);
+        snapCtx.putImageData(imgData, 0, 0);
+        return {
+          dataUrl: snapCanvas.toDataURL('image/png'),
+          width: SCREEN_WIDTH,
+          height: SCREEN_HEIGHT,
+          format: 'png'
+        };
+      }
+      return {
+        dataUrl: this.offscreenCanvas.toDataURL('image/png'),
+        width: SCREEN_WIDTH,
+        height: SCREEN_HEIGHT,
+        format: 'png'
+      };
+    }
+
+    const cleanScale = Math.max(1, Math.min(6, Math.round(scaleFactor)));
+    const width = SCREEN_WIDTH * cleanScale;
+    const height = SCREEN_HEIGHT * cleanScale;
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = width;
+    snapCanvas.height = height;
+    const snapCtx = snapCanvas.getContext('2d');
+    if (!snapCtx) {
+      return {
+        dataUrl: this.offscreenCanvas.toDataURL('image/png'),
+        width: SCREEN_WIDTH,
+        height: SCREEN_HEIGHT,
+        format: 'png'
+      };
+    }
+
+    if (mode === 'raw') {
+      const nativeCanvas = document.createElement('canvas');
+      nativeCanvas.width = SCREEN_WIDTH;
+      nativeCanvas.height = SCREEN_HEIGHT;
+      const nativeCtx = nativeCanvas.getContext('2d');
+      if (nativeCtx) {
+        const imgData = nativeCtx.createImageData(SCREEN_WIDTH, SCREEN_HEIGHT);
+        imgData.data.set(this.buildNativeFrameRgba('raw'));
+        nativeCtx.putImageData(imgData, 0, 0);
+        snapCtx.imageSmoothingEnabled = false;
+        snapCtx.drawImage(nativeCanvas, 0, 0, width, height);
+      }
+    } else {
+      this.renderToCanvas(snapCanvas, snapCtx);
+    }
+
+    if (format === 'bmp') {
+      const scaledImg = snapCtx.getImageData(0, 0, width, height);
+      const bmpBytes = encodeRgbaToBmpBytes(width, height, scaledImg.data);
+      return {
+        dataUrl: `data:image/bmp;base64,${uint8ToBase64(bmpBytes)}`,
+        width,
+        height,
+        format: 'bmp'
+      };
+    }
+
+    return {
+      dataUrl: snapCanvas.toDataURL('image/png'),
+      width,
+      height,
+      format: 'png'
+    };
+  }
+
+  /**
    * Renders a clean, crisp integer-scaled PNG screenshot of the current 200x160 LCD frame
    * (without any HTML HUD overlays or cursors) and returns its PNG data URL.
    */
   public captureScreenshotDataUrl(scale: number = 3): string {
-    const cleanScale = Math.max(1, Math.min(6, Math.round(scale)));
-    const snapCanvas = document.createElement('canvas');
-    snapCanvas.width = SCREEN_WIDTH * cleanScale;
-    snapCanvas.height = SCREEN_HEIGHT * cleanScale;
-    const snapCtx = snapCanvas.getContext('2d');
-    if (!snapCtx) {
-      return this.offscreenCanvas.toDataURL('image/png');
-    }
-    this.renderToCanvas(snapCanvas, snapCtx);
-    return snapCanvas.toDataURL('image/png');
+    return this.captureFrame(
+      { format: 'png', resolution: scale <= 1 ? 'native' : 'scaled', mode: 'palette' },
+      scale
+    ).dataUrl;
   }
 }

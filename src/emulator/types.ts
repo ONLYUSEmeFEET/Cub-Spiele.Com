@@ -1,10 +1,21 @@
 export type LCDPaletteId =
   | 'original'
+  | 'survival_contrast'
   | 'pocket_pro_el'
   | 'pocket_pro_fstn'
   | 'pocket_warm'
   | 'transflective'
   | 'custom';
+
+export type ScreenshotFormat = 'png' | 'bmp';
+export type ScreenshotResolution = 'native' | 'scaled';
+export type ScreenshotMode = 'palette' | 'raw';
+
+export interface ScreenshotOptions {
+  format: ScreenshotFormat;
+  resolution: ScreenshotResolution;
+  mode: ScreenshotMode;
+}
 
 export interface LCDPalette {
   id: LCDPaletteId;
@@ -98,6 +109,27 @@ export const PALETTES: Record<LCDPaletteId, LCDPalette> = {
     isBacklit: false,
     defaultGhosting: 0.42,
     defaultPersistence: 0.65
+  },
+  survival_contrast: {
+    id: 'survival_contrast',
+    name: 'Survival Contrast (Crisp Olive)',
+    modelYear: 'Tuned',
+    modelCode: '200x160 Low-Ghosting Profile',
+    screenType: 'High-Clarity Olive-Green LCD',
+    description:
+      'High-separation olive-green palette with low ghosting for dark corridors and dense 2-bpp dithering.',
+    colors: ['#ced8a2', '#8c9b62', '#3d4a26', '#0c1208'],
+    rgbColors: [
+      [206, 216, 162],
+      [140, 155, 98],
+      [61, 74, 38],
+      [12, 18, 8]
+    ],
+    bezelTint: '#b4c287',
+    glassBorderColor: 'rgba(12, 18, 8, 0.56)',
+    isBacklit: false,
+    defaultGhosting: 0.18,
+    defaultPersistence: 0.35
   },
   pocket_pro_el: {
     id: 'pocket_pro_el',
@@ -207,6 +239,7 @@ export const PALETTES: Record<LCDPaletteId, LCDPalette> = {
 
 export const GAMECOM_SCREEN_PRESET_ORDER: Exclude<LCDPaletteId, 'custom'>[] = [
   'original',
+  'survival_contrast',
   'pocket_pro_el',
   'pocket_pro_fstn',
   'pocket_warm',
@@ -297,6 +330,9 @@ export type InputActionId =
   | 'screenshot'
   | 'powerToggle'
   | 'fullscreen'
+  | 'toggleMenuBar'
+  | 'cycleScaling'
+  | 'cyclePalette'
   | 'frameAdvance'
   | 'rewind'
   | 'reset';
@@ -345,6 +381,10 @@ export interface EmulatorSettings {
   consoleModel: GameComConsoleModel;
   bezelZoom: BezelZoomMode;
   showBottomBar: boolean;
+  hideMenuBar: boolean;
+  screenshotFormat: ScreenshotFormat;
+  screenshotResolution: ScreenshotResolution;
+  screenshotMode: ScreenshotMode;
   contrast: number;
   volume: number;
   muted: boolean;

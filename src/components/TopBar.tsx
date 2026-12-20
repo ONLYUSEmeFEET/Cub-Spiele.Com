@@ -3,7 +3,8 @@ import { GameComSystem } from '../emulator/gamecomSystem';
 import {
   RecentGameEntry,
   GAMECOM_SCREEN_PRESET_ORDER,
-  PALETTES
+  PALETTES,
+  ScreenshotOptions
 } from '../emulator/types';
 import {
   Disc,
@@ -66,8 +67,9 @@ interface TopBarProps {
   onOpenColorCustomizer: () => void;
   onOpenAbout: () => void;
   onOpenSaveStates: () => void;
+  onOpenOverlayMenu?: () => void;
   onShowToast?: (message: string) => void;
-  onTakeScreenshot?: () => void;
+  onTakeScreenshot?: (override?: Partial<ScreenshotOptions>) => void;
   onUpdate: () => void;
 }
 
@@ -76,6 +78,7 @@ type SubMenuId =
   | 'library'
   | 'recent'
   | 'save-slots'
+  | 'screenshots'
   | 'speed'
   | 'presets'
   | 'view-screen-size'
@@ -111,6 +114,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenColorCustomizer,
   onOpenAbout,
   onOpenSaveStates,
+  onOpenOverlayMenu,
   onShowToast,
   onTakeScreenshot,
   onUpdate
@@ -216,11 +220,11 @@ export const TopBar: React.FC<TopBarProps> = ({
     closeMenus();
   };
 
-  const handleScreenshot = () => {
+  const handleScreenshot = (override?: Partial<ScreenshotOptions>) => {
     if (onTakeScreenshot) {
-      onTakeScreenshot();
+      onTakeScreenshot(override);
     } else {
-      system.captureScreenshot();
+      system.captureScreenshot(override);
     }
     closeMenus();
   };
@@ -668,17 +672,121 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleScreenshot}
-                className={itemClass}
+              <div
+                className="relative"
+                onMouseEnter={() => setOpenSubMenu('screenshots')}
+                onMouseLeave={() => setOpenSubMenu(null)}
               >
-                <span className="flex items-center gap-2">
-                  <Camera className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Take Screenshot</span>
-                </span>
-                <span className="text-[10px] font-mono text-zinc-400">F9</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleScreenshot()}
+                  className={itemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Camera className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Take Screenshot</span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono text-zinc-400">F9</span>
+                    <ChevronRight className="w-3 h-3 text-zinc-400" />
+                  </span>
+                </button>
+                {openSubMenu === 'screenshots' && (
+                  <div
+                    data-topbar-submenu=""
+                    className={`${dropdownClass} left-full top-0 ml-0.5 w-60`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleScreenshot({ format: 'png', resolution: 'native', mode: 'palette' })
+                      }
+                      className={itemClass}
+                    >
+                      <span>Native 200x160 PNG</span>
+                      <span className="text-[10px] font-mono text-zinc-400">1x</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleScreenshot({ format: 'bmp', resolution: 'native', mode: 'palette' })
+                      }
+                      className={itemClass}
+                    >
+                      <span>Native 200x160 BMP</span>
+                      <span className="text-[10px] font-mono text-zinc-400">24-bit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleScreenshot({ format: 'png', resolution: 'native', mode: 'raw' })
+                      }
+                      className={itemClass}
+                    >
+                      <span>Raw 4-Shade 200x160 PNG</span>
+                      <span className="text-[10px] font-mono text-zinc-400">Raw</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleScreenshot({ format: 'png', resolution: 'scaled', mode: 'palette' })
+                      }
+                      className={itemClass}
+                    >
+                      <span>Scaled Display PNG</span>
+                      <span className="text-[10px] font-mono text-zinc-400">
+                        {system.settings.screenScale || 3}x
+                      </span>
+                    </button>
+                    <div className={dividerClass} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        system.settings.screenshotFormat =
+                          system.settings.screenshotFormat === 'png' ? 'bmp' : 'png';
+                        system.saveViewSettingsToStorage();
+                        onUpdate();
+                      }}
+                      className={itemClass}
+                    >
+                      <span>Default Format</span>
+                      <span className="text-[10px] font-mono text-indigo-500 uppercase">
+                        {system.settings.screenshotFormat}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        system.settings.screenshotResolution =
+                          system.settings.screenshotResolution === 'native' ? 'scaled' : 'native';
+                        system.saveViewSettingsToStorage();
+                        onUpdate();
+                      }}
+                      className={itemClass}
+                    >
+                      <span>Default Size</span>
+                      <span className="text-[10px] font-mono text-indigo-500">
+                        {system.settings.screenshotResolution === 'native' ? '200x160' : 'Scaled'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        system.settings.screenshotMode =
+                          system.settings.screenshotMode === 'palette' ? 'raw' : 'palette';
+                        system.saveViewSettingsToStorage();
+                        onUpdate();
+                      }}
+                      className={itemClass}
+                    >
+                      <span>Default Colors</span>
+                      <span className="text-[10px] font-mono text-indigo-500">
+                        {system.settings.screenshotMode === 'palette' ? 'Palette' : 'Raw 4-Shade'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               {(system.slot1 || system.slot2) && (
                 <>
@@ -1352,6 +1460,49 @@ export const TopBar: React.FC<TopBarProps> = ({
                   )}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const hidden = system.toggleMenuBar();
+                  onShowToast?.(
+                    hidden
+                      ? 'Menu Bar Hidden (F4 or Esc to restore)'
+                      : 'Menu Bar Shown'
+                  );
+                  closeMenus();
+                  onUpdate();
+                }}
+                className={itemClass}
+              >
+                <span className="flex items-center gap-2">
+                  <Monitor className="w-3.5 h-3.5 text-zinc-400" />
+                  <span>Hide Menu Bar</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono text-zinc-400">F4</span>
+                  {system.settings.hideMenuBar && (
+                    <Check className="w-3.5 h-3.5 text-indigo-500" />
+                  )}
+                </span>
+              </button>
+
+              {onOpenOverlayMenu && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMenus();
+                    onOpenOverlayMenu();
+                  }}
+                  className={itemClass}
+                >
+                  <span className="flex items-center gap-2">
+                    <Gamepad2 className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Quick Overlay Menu</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-zinc-400">Esc</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -2076,12 +2227,27 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           type="button"
-          onClick={handleScreenshot}
+          onClick={() => handleScreenshot()}
           className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-900 transition-colors"
-          title="Take Screenshot (F9 / F12)"
+          title={`Take Screenshot (${system.settings.screenshotResolution === 'native' ? '200x160' : 'Scaled'} ${system.settings.screenshotFormat.toUpperCase()} - F9 / F12)`}
         >
           <Camera className="w-3.5 h-3.5" />
         </button>
+
+        {onOpenOverlayMenu && (
+          <button
+            type="button"
+            onClick={() => {
+              closeMenus();
+              onOpenOverlayMenu();
+            }}
+            className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-900 transition-colors"
+            title="Quick Overlay Menu (Esc / Start+Select)"
+            aria-label="Quick Overlay Menu"
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         {/* Hardcore / Softcore Quick Toggle */}
         <button
